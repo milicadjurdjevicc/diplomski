@@ -7,56 +7,55 @@ from hash_functions import HashFunction
 class HashCollisionSolver(ABC):
 
     @abstractmethod
-    def solve_collision(self, hash_arr, key: Any, entry: int):
+    def solve_collision(self, keys, key: Any, entry: int) -> int | None:
+        pass
+
+    @abstractmethod
+    def find(self, keys, key: int, entry: int)-> int | None:
         pass
 
 
-class RehashingCollisionSolver(HashCollisionSolver):
+class RehashProbingSolver(HashCollisionSolver):
 
     def __init__(self, hashfuncton: HashFunction):
         self.hashfuncton = hashfuncton
 
-    def solve_collision(self, hash_arr, key: Any, entry: int):
+    def solve_collision(self, keys, key: int, entry: int)-> int | None:
+        pass
+
+    def find(self, keys, key: int, entry: int)-> int | None:
+        pass
+
+class DoubleHashingCollisionSolver(HashCollisionSolver):
+
+    def __init__(self, hashfunction: HashFunction):
+        self.hashfunction = hashfunction
+
+    def solve_collision(self, keys, key: int, entry: int)-> int | None:
+        pass
+
+    def find(self, keys, key: int, entry: int)-> int | None:
         pass
 
 
 #pokriva i razdvojene sekvence
-class LinearSearchCollisionSolver(HashCollisionSolver):
+class LinearProbingCollisionSolver(HashCollisionSolver):
 
-    def __init__(self, step: int, alt_step: int = 0):
+    def __init__(self, step: int = 1, alt_step: int = 0):
         self.step = step
-        if alt_step:
-            self.alt_step = alt_step
+        self.alt_step = alt_step
 
+    def solve_collision(self, keys, key: int, entry: int)-> int | None:
+        pass
 
-    def solve_collision(self, hash_arr, key: Any, entry: int):
+    def find(self, keys, key: int, entry: int)-> int | None:
         pass
 
 
-class SquareSearchCollisionSolver(HashCollisionSolver):
+class QuadraticProbingCollisionSolver(HashCollisionSolver):
 
-    def solve_collision(self, hash_arr, key: Any, entry: int):
+    def solve_collision(self, keys, key: int, entry: int)-> int | None:
         pass
 
-
-class SecondaryHashCollisionSolver(HashCollisionSolver):
-
-    def __init__(self, hashfunction: HashFunction):
-        self.secondhash = hashfunction
-
-    def solve_collision(self, hash_arr, key: Any, entry: int):
+    def find(self, keys, key: int, entry: int)-> int | None:
         pass
-
-
-class SeparateChainingCollisionSolver(HashCollisionSolver):
-
-    def solve_collision(self, hash_arr, key: Any, entry: int):
-        return -1
-
-
-class UnitedChainCollisionSolver(HashCollisionSolver):
-
-    def solve_collision(self, hash_arr, key: Any, entry: int):
-        pass
-
-

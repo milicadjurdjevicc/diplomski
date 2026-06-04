@@ -1,21 +1,17 @@
 from abc import abstractmethod, ABC
-from typing import Any
+from typing import Any, Protocol
 
 
 class Comparator(ABC):
 
     @abstractmethod
-    def compare(self,  obj1: Any, obj2: Any):
+    def compare(self,  obj1: Any, obj2: Any) -> int:
         pass
 
-    @abstractmethod
-    def equal(self, obj1: Any, obj2: Any):
-        pass
 
 class DefaultComparator(Comparator):
 
-    def compare(self, obj1: Any, obj2: Any):
-        return obj1 > obj2
-
-    def equal(self, obj1: Any, obj2: Any):
-        return obj1 == obj2
+    def compare(self, obj1: Any, obj2: Any) -> int:
+        if obj1 < obj2: return 1
+        if obj1 > obj2: return -1
+        return 0
