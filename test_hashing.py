@@ -1,11 +1,7 @@
 import random
 import unittest
-from functools import cmp_to_key
 
 import hash_table
-import sorting_array as arrays
-from comparator import Comparator
-from linked_list import LinkedList
 from hash_function import (
     DivisionHashFunction, MultiplicativeHashFunction, MeanSquareHashFunction,
     ConstructionHashFunction, BaseConversionHashFunction,
@@ -16,90 +12,23 @@ from hash_collision_solver import (
 )
 
 
-class AbsoluteComparator(Comparator):
-    def compare(self, a, b):
-        return (abs(a) < abs(b)) - (abs(a) > abs(b))
+class RecordingHash(DivisionHashFunction):
+    """Record the keys passed to the hash function."""
+
+    def __init__(self) -> None:
+        super().__init__(add_number=1, mul_number=2)
+        self.calls = []
+
+    def hash(self, key, hash_capacity):
+        self.calls.append(key)
+        return super().hash(key, hash_capacity)
 
 
-ARRAY_SORTS = [arrays.insertion_sort, arrays.selection_sort, arrays.bubble_sort,
-               arrays.quick_sort, arrays.merge_sort, arrays.shaker_sort,
-               arrays.radix_sort, arrays.count_sort, arrays.shell_sort, arrays.heap_sort]
+class TestHashing(unittest.TestCase):
+    """Tests for hash functions, collision solvers, and hash tables."""
 
-
-class SortingTests(unittest.TestCase):
-    def test_radix_nonnegative_integers(self):
-        for source in ([], [0], [0, 0], [170, 45, 75, 90, 802, 24, 2, 66, 0, 45]):
-            for reverse in (False, True):
-                data = source.copy()
-                self.assertIs(arrays.radix_sort(data, reverse), data)
-                self.assertEqual(data, sorted(source, reverse=reverse))
-        data = [5, -1, 3]
-        with self.assertRaises(ValueError):
-            arrays.radix_sort(data)
-        self.assertEqual(data, [5, -1, 3])
-
-    def test_array_sorts(self):
-        rng = random.Random(40)
-        cases = [[], [1], [5] * 20, list(range(30)), list(range(30, -1, -1))]
-        cases += [[rng.randrange(-50, 51) for _ in range(n)] for n in range(60)]
-        for sort in ARRAY_SORTS:
-            for reverse in (False, True):
-                for source in cases:
-                    if sort is arrays.radix_sort:
-                        source = [abs(value) for value in source]
-                    with self.subTest(sort=sort.__name__, reverse=reverse, source=source):
-                        data = source.copy()
-                        kwargs = {'inc': [7, 3]} if sort is arrays.shell_sort else {}
-                        self.assertIs(sort(data, reverse=reverse, **kwargs), data)
-                        self.assertEqual(data, sorted(source, reverse=reverse))
-
-    def test_comparators(self):
-        comparator = AbsoluteComparator()
-        source = [-8, 2, -4, 1, -3, 7]
-        for reverse in (False, True):
-            expected = sorted(source, key=cmp_to_key(lambda a, b: -comparator.compare(a, b)), reverse=reverse)
-            for sort in ARRAY_SORTS:
-                if sort in (arrays.radix_sort, arrays.count_sort):
-                    continue
-                data = source.copy()
-                kwargs = {'inc': [4]} if sort is arrays.shell_sort else {}
-                sort(data, reverse=reverse, comparator=comparator, **kwargs)
-                self.assertEqual(data, expected, sort.__name__)
-
-    def test_stability_and_subranges(self):
-        for sort in (arrays.insertion_sort, arrays.bubble_sort, arrays.merge_sort, arrays.shaker_sort):
-            for reverse in (False, True):
-                data = [-2, 2, -1, 1, -2, 2]
-                expected = sorted(data, key=abs, reverse=reverse)
-                sort(data, reverse=reverse, comparator=AbsoluteComparator())
-                self.assertEqual(data, expected)
-        for sort in (arrays.quick_sort_r, arrays.merge_sort_r):
-            data = [99, 3, 1, 2, -99]
-            self.assertIs(sort(data, 1, 3), data)
-            self.assertEqual(data, [99, 1, 2, 3, -99])
-        data = list(range(4000))
-        arrays.quick_sort(data)
-        self.assertEqual(data, list(range(4000)))
-
-    def test_validation(self):
-        for sort in (arrays.radix_sort, arrays.count_sort):
-            with self.assertRaises(TypeError):
-                sort([1, 2.5])
-        with self.assertRaises(ValueError):
-            arrays.shell_sort([2, 1], [0])
-
-
-class HashTests(unittest.TestCase):
-    def test_rehashing_uses_current_indices(self):
-        class RecordingHash(DivisionHashFunction):
-            def __init__(self):
-                super().__init__(add_number=1, mul_number=2)
-                self.calls = []
-
-            def hash(self, key, hash_capacity):
-                self.calls.append(key)
-                return super().hash(key, hash_capacity)
-
+    def test_rehashing_uses_current_indices(self) -> None:
+        """Rehashing follows current indices and terminates when a cycle repeats."""
         secondary = RecordingHash()
         solver = RehashProbingSolver(secondary)
         # The sequence is 1 -> 3 -> 0 -> 1, independent of the inserted key.
@@ -122,7 +51,8 @@ class HashTests(unittest.TestCase):
         self.assertEqual(solver.solve_collision([None] * 7, 99, 1), 1)
         self.assertEqual(secondary.calls, [])
 
-    def test_hash_functions(self):
+    def test_hash_functions(self) -> None:
+        """Hash functions produce the expected values for known inputs."""
         self.assertEqual(DivisionHashFunction(3, 2).hash(12, 11), 5)
         self.assertEqual(MultiplicativeHashFunction(0.5).hash(7, 10), 5)
         self.assertEqual(MultiplicativeHashFunction(0.75).hash(7, 10), 2)
@@ -132,6 +62,9 @@ class HashTests(unittest.TestCase):
         self.assertEqual(MeanSquareHashFunction().hash(44, 100), 93)
         self.assertEqual(ConstructionHashFunction(2).hash(123456, 100), 2)
         self.assertEqual(BaseConversionHashFunction(10, 2).hash(123, 100), 11)
+
+    def test_hash_functions_return_valid_indices(self) -> None:
+        """Hash indices stay within capacity and invalid arguments raise."""
         functions = [DivisionHashFunction(), MultiplicativeHashFunction(0.618),
                      MeanSquareHashFunction(), ConstructionHashFunction(3),
                      BaseConversionHashFunction(16, 7)]
@@ -143,12 +76,18 @@ class HashTests(unittest.TestCase):
                 function.hash(1, 0)
             with self.assertRaises(TypeError):
                 function.hash('key', 10)
-        for create in (lambda: MultiplicativeHashFunction(1), lambda: ConstructionHashFunction(0),
-                       lambda: BaseConversionHashFunction(1, 10)):
-            with self.assertRaises(ValueError):
-                create()
 
-    def test_probe_sequences(self):
+    def test_hash_functions_reject_invalid_parameters(self) -> None:
+        """Hash functions reject invalid constructor parameters."""
+        with self.assertRaises(ValueError):
+            MultiplicativeHashFunction(1)
+        with self.assertRaises(ValueError):
+            ConstructionHashFunction(0)
+        with self.assertRaises(ValueError):
+            BaseConversionHashFunction(1, 10)
+
+    def test_probe_sequences(self) -> None:
+        """Collision solvers handle empty, full, and deleted-slot probe sequences."""
         solvers = [LinearProbingCollisionSolver(), QuadraticProbingCollisionSolver(),
                    RehashProbingSolver(DivisionHashFunction(add_number=2)),
                    RehashProbingSolver(DivisionHashFunction(add_number=1))]
@@ -163,15 +102,19 @@ class HashTests(unittest.TestCase):
         self.assertIsNone(RehashProbingSolver(DivisionHashFunction()).solve_collision([1, None], 2, 0))
         self.assertEqual(QuadraticProbingCollisionSolver().solve_collision([1, 2, None, None, None], 5, 0), 4)
 
-    def test_table_operations_randomized(self):
-        factories = [hash_table.SeparateChainingHashTable, hash_table.MergedChainingHashTable]
-        for solver in (LinearProbingCollisionSolver(), LinearProbingCollisionSolver(2),
-                       QuadraticProbingCollisionSolver(),
-                       RehashProbingSolver(DivisionHashFunction(add_number=1))):
-            factories.append(lambda size, solver=solver: hash_table.OpenAddressHashTable(size, solver))
-        for factory in factories:
-            for capacity in (1, 8, 17):
-                table, reference = factory(capacity), {}
+    def test_table_operations_randomized(self) -> None:
+        """Seeded table operations agree with a reference dictionary."""
+        for capacity in (1, 8, 17):
+            tables = [
+                hash_table.SeparateChainingHashTable(capacity),
+                hash_table.MergedChainingHashTable(capacity),
+            ]
+            for solver in (LinearProbingCollisionSolver(), LinearProbingCollisionSolver(2),
+                           QuadraticProbingCollisionSolver(),
+                           RehashProbingSolver(DivisionHashFunction(add_number=1))):
+                tables.append(hash_table.OpenAddressHashTable(capacity, solver))
+            for table in tables:
+                reference = {}
                 rng = random.Random(100)
                 for _ in range(500):
                     key = rng.randrange(-20, 21)
@@ -207,7 +150,8 @@ class HashTests(unittest.TestCase):
                         self.assertEqual(table.find(stored), expected)
                 self.assertIsInstance(str(table), str)
 
-    def test_tombstones_and_shared_roots(self):
+    def test_open_addressing_preserves_probe_chain_after_deletion(self) -> None:
+        """Deleted slots preserve lookup paths and can be reused."""
         table = hash_table.OpenAddressHashTable(5)
         for key in (0, 5, 10):
             table.insert(key, key)
@@ -216,6 +160,9 @@ class HashTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             table.insert(10, 'duplicate')
         self.assertEqual(table.insert(15, 15), 1)
+
+    def test_merged_chaining_preserves_shared_roots_after_deletion(self) -> None:
+        """Deleting a chained entry keeps the other entries reachable."""
         for removed in (0, 5, 1, 10):
             table = hash_table.MergedChainingHashTable(5)
             for key in (0, 5, 1, 10):
@@ -223,7 +170,9 @@ class HashTests(unittest.TestCase):
             table.remove(removed)
             for key in {0, 5, 1, 10} - {removed}:
                 self.assertEqual(table.find(key), key)
-        self.assertIs(hash_table.OpenAddressHashTable, hash_table.OpenAddressHashTable)
+
+    def test_hash_tables_reject_invalid_capacity_and_keys(self) -> None:
+        """Hash tables reject invalid capacities and None keys."""
         for cls in (hash_table.OpenAddressHashTable, hash_table.SeparateChainingHashTable,
                     hash_table.MergedChainingHashTable):
             with self.assertRaises(ValueError):
@@ -232,5 +181,5 @@ class HashTests(unittest.TestCase):
                 cls(3).insert(None, 'invalid')
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

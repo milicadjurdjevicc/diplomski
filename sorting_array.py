@@ -353,7 +353,7 @@ def count_sort(arr: list[Any], reverse=False):
 
 def shell_sort(arr: list[Any], inc: list[int], reverse=False, comparator: Comparator = DefaultComparator()):
     """
-    Sort the list using Shell sort.
+    Sort the list using Shellsort.
 
     Args:
         arr (list[Any]): The list to sort in place.
@@ -381,6 +381,36 @@ def shell_sort(arr: list[Any], inc: list[int], reverse=False, comparator: Compar
             arr[j] = value
     return arr
 
+def _adjust(arr:list[Any], index: int, len: int, reverse=False, comparator: Comparator = DefaultComparator()):
+    """
+    Restore heap order by sifting the value at index down in place.
+
+    Assume the child subtrees already satisfy heap order. Keep the value that
+    belongs later in the requested sort order above its children.
+
+    Args:
+        arr (list[Any]): The list containing the heap.
+        index (int): Starting index within the heap; must satisfy 0 <= index < len.
+        len (int): Number of elements in the active heap, excluding the sorted suffix.
+        reverse (bool): Whether to reverse the ordering. Defaults to False.
+        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+
+    Returns:
+        None: The heap is adjusted in place.
+    """
+    value = arr[index]
+    child = 2*index + 1
+    while child < len:
+        if child<len-1 and _before(arr[child], arr[child+1], reverse, comparator):
+            child += 1
+        if not _before(value, arr[child], reverse, comparator):
+            break
+        else:
+            arr[index] = arr[child]
+            index = child
+            child = 2*index + 1
+    arr[index] = value
+    return
 
 def heap_sort(arr, reverse=False, comparator: Comparator = DefaultComparator()):
     """
@@ -395,24 +425,9 @@ def heap_sort(arr, reverse=False, comparator: Comparator = DefaultComparator()):
         list[Any]: The same list with its values sorted.
     """
 
-    for root in range(len(arr) // 2 - 1, -1, -1):
-        while 2 * root + 1 < len(arr):
-            child = 2 * root + 1
-            if child + 1 < len(arr) and _before(arr[child], arr[child + 1], reverse, comparator):
-                child += 1
-            if not _before(arr[root], arr[child], reverse, comparator):
-                break
-            arr[root], arr[child] = arr[child], arr[root]
-            root = child
-    for end in range(len(arr) - 1, 0, -1):
-        arr[0], arr[end] = arr[end], arr[0]
-        root = 0
-        while 2 * root + 1 < end:
-            child = 2 * root + 1
-            if child + 1 < end and _before(arr[child], arr[child + 1], reverse, comparator):
-                child += 1
-            if not _before(arr[root], arr[child], reverse, comparator):
-                break
-            arr[root], arr[child] = arr[child], arr[root]
-            root = child
+    for i in range(len(arr)//2 - 1, -1, -1):
+        _adjust(arr, i, len(arr), reverse, comparator)
+    for i in range(len(arr)-1, 0, -1):
+        arr[0], arr[i] = arr[i], arr[0]
+        _adjust(arr, 0, i, reverse, comparator)
     return arr
