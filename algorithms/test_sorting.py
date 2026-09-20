@@ -13,7 +13,7 @@ class AbsoluteComparator(Comparator):
         return abs(a) > abs(b) if reverse else abs(a) < abs(b)
 
 
-ARRAY_SORTS = [arrays.InsetionSort, arrays.SelectionSort, arrays.BubbleSort,
+ARRAY_SORTS = [arrays.InsertionSort, arrays.SelectionSort, arrays.BubbleSort,
                arrays.QuickSort, arrays.QuickSortRecursive, arrays.MergeSort,
                arrays.MergeSortRecursive, arrays.ShakerSort, arrays.RadixSort,
                arrays.CountSort, arrays.ShellSort, arrays.HeapSort]
@@ -21,6 +21,34 @@ ARRAY_SORTS = [arrays.InsetionSort, arrays.SelectionSort, arrays.BubbleSort,
 
 class TestSorting(unittest.TestCase):
     """Tests for sorting instances and their in-place sort() API."""
+
+    def test_quicksorts_process_smaller_partition_first(self) -> None:
+        """Both variants visit the smaller side first in either ordering."""
+        class RecordingQuickSort(arrays.QuickSortRecursive):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.visited = []
+
+            def sort(self):
+                self.visited.append((self.low, self.high))
+                return super().sort()
+
+        for pivot in (2, 5):
+            for reverse in (False, True):
+                # First, middle, and last values select the chosen median.
+                source = [0, *[value for value in range(1, 7) if value != pivot], 7]
+                source.insert(3, pivot)
+                expected_range = (0, 1) if (pivot == 2) != reverse else (6, 7)
+                with self.subTest(pivot=pivot, reverse=reverse):
+                    iterative = arrays.QuickSort(source.copy(), reverse=reverse)
+                    iterative.step()
+                    self.assertEqual(iterative.stack.peek(), expected_range)
+                    self.assertEqual(iterative.sort(), sorted(source, reverse=reverse))
+
+                    recursive = RecordingQuickSort(source.copy(), reverse=reverse)
+                    self.assertEqual(recursive.sort(), sorted(source, reverse=reverse))
+                    self.assertEqual(recursive.visited[1], expected_range)
+                    self.assertEqual((recursive.low, recursive.high), (0, 7))
 
     def test_sorting_bases_require_step_implementation(self) -> None:
         """Base classes and incomplete subclasses cannot silently skip sorting."""
@@ -144,7 +172,7 @@ class TestSorting(unittest.TestCase):
 
     def test_stable_sorts_preserve_equal_value_order(self) -> None:
         """Stable sorts keep the original order of equally ranked values."""
-        for sort in (arrays.InsetionSort, arrays.BubbleSort, arrays.MergeSort,
+        for sort in (arrays.InsertionSort, arrays.BubbleSort, arrays.MergeSort,
                      arrays.MergeSortRecursive, arrays.ShakerSort):
             for reverse in (False, True):
                 data = [-2, 2, -1, 1, -2, 2]
@@ -183,7 +211,7 @@ class TestSorting(unittest.TestCase):
     def test_insertion_steps(self) -> None:
         """Each insertion step grows the sorted prefix by one value."""
         data = [3, 2, 1]
-        sorter = arrays.InsetionSort(data)
+        sorter = arrays.InsertionSort(data)
         sorter.step()
         self.assertEqual(data, [2, 3, 1])
         sorter.step()

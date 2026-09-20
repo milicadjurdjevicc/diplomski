@@ -58,7 +58,7 @@ class Sorting(ABC):
         """
         raise NotImplementedError
 
-class InsetionSort(Sorting):
+class InsertionSort(Sorting):
     """
     A stable insertion sort that grows a sorted prefix one value at a time.
     """
@@ -362,6 +362,7 @@ class QuickSort(Sorting):
         """
         Partition one pending range and push its nontrivial outer partitions.
 
+        Push the larger partition first so the smaller one is processed next.
         Trivial ranges are skipped; an empty stack means sorting is complete.
 
         Returns:
@@ -387,8 +388,12 @@ class QuickSort(Sorting):
             else:
                 i += 1
 
-        if low < left - 1: self.stack.push((low, left - 1))
-        if right + 1 < high: self.stack.push((right + 1, high))
+        if left - low <= high - right:
+            if right + 1 < high: self.stack.push((right + 1, high))
+            if low < left - 1: self.stack.push((low, left - 1))
+        else:
+            if low < left - 1: self.stack.push((low, left - 1))
+            if right + 1 < high: self.stack.push((right + 1, high))
         self.iteration += 1
 
     def sort(self):
@@ -409,6 +414,7 @@ class QuickSortRecursive(QuickSort):
     """
     A recursive three-way quicksort using comparator-based median pivots.
 
+    Recurse into the smaller partition before the larger partition.
     Set low and high before sort() to sort a subrange. The bounds are restored
     after sorting. Equal-ranked values need not retain their original order.
 
@@ -469,10 +475,16 @@ class QuickSortRecursive(QuickSort):
                 i += 1
 
         curr_low, curr_high = self.low, self.high
-        self.low, self.high = self.low, left-1
-        self.sort()
-        self.low, self.high = right+1, curr_high
-        self.sort()
+        if left - curr_low <= curr_high - right:
+            self.low, self.high = curr_low, left - 1
+            self.sort()
+            self.low, self.high = right + 1, curr_high
+            self.sort()
+        else:
+            self.low, self.high = right + 1, curr_high
+            self.sort()
+            self.low, self.high = curr_low, left - 1
+            self.sort()
         self.low, self.high = curr_low, curr_high
         return self.arr
 
