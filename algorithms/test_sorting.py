@@ -1,7 +1,7 @@
 import random
 import unittest
 
-import sorting_array as arrays
+import algorithms.sorting_array as arrays
 from algorithms.comparator import Comparator
 
 
@@ -21,6 +21,80 @@ ARRAY_SORTS = [arrays.InsetionSort, arrays.SelectionSort, arrays.BubbleSort,
 
 class TestSorting(unittest.TestCase):
     """Tests for sorting instances and their in-place sort() API."""
+
+    def test_sorting_bases_require_step_implementation(self) -> None:
+        """Base classes and incomplete subclasses cannot silently skip sorting."""
+        class IncompleteSort(arrays.Sorting):
+            pass
+
+        for cls in (arrays.Sorting, arrays.IntegerSorting, IncompleteSort):
+            with self.subTest(sort=cls.__name__):
+                with self.assertRaises(TypeError):
+                    cls([2, 1])
+
+    def test_sorters_restart_on_changed_values(self) -> None:
+        """Reusing an instance resets progress and honors its current ordering."""
+        for cls in ARRAY_SORTS:
+            kwargs = {'inc': [2, 1]} if cls is arrays.ShellSort else {}
+            data = [4, 1, 3, 2]
+            sorter = cls(data, **kwargs)
+            sorter.sort()
+            for reverse in (True, False):
+                with self.subTest(sort=cls.__name__, reverse=reverse):
+                    data[:] = [2, 4, 1, 3]
+                    sorter.reverse = reverse
+                    self.assertIs(sorter.sort(), data)
+                    self.assertEqual(data, sorted([2, 4, 1, 3], reverse=reverse))
+
+    def test_iterative_sorters_restart_after_resize(self) -> None:
+        """Restarting uses the current length, even after an empty input."""
+        for cls in ARRAY_SORTS:
+            if cls in (arrays.QuickSortRecursive, arrays.MergeSortRecursive):
+                continue  # Recursive sorts retain explicitly configured bounds.
+            kwargs = {'inc': [2, 1]} if cls is arrays.ShellSort else {}
+            data = [2, 1]
+            sorter = cls(data, **kwargs)
+            for source in ([3, 1, 4, 2], [], [2, 1]):
+                with self.subTest(sort=cls.__name__, source=source):
+                    data[:] = source
+                    self.assertIs(sorter.sort(), data)
+                    self.assertEqual(data, sorted(source))
+
+    def test_steps_manage_their_own_progress(self) -> None:
+        """Repeated steps match sort(), with no manual state changes required."""
+        for cls in ARRAY_SORTS:
+            if cls in (arrays.QuickSortRecursive, arrays.MergeSortRecursive, arrays.CountSort):
+                continue
+            kwargs = {'inc': [2, 1]} if cls is arrays.ShellSort else {}
+            for reverse in (False, True):
+                for source in ([], [1], [2, 1, 4, 3], [21, 3, 12, 0, 21]):
+                    with self.subTest(sort=cls.__name__, reverse=reverse, source=source):
+                        sorter = cls(source.copy(), reverse=reverse, **kwargs)
+                        reference = cls(source.copy(), reverse=reverse, **kwargs)
+                        reference.sort()
+                        for _ in range(reference.iteration):
+                            previous = sorter.iteration
+                            sorter.step()
+                            self.assertEqual(sorter.iteration, previous + 1)
+                        self.assertEqual(sorter.arr, reference.arr)
+                        for _ in range(2):
+                            sorter.step()
+                        self.assertEqual(sorter.iteration, reference.iteration)
+                        self.assertEqual(sorter.arr, reference.arr)
+
+    def test_sort_restarts_after_partial_steps(self) -> None:
+        """sort() resets stale state after partial work and input changes."""
+        for cls in ARRAY_SORTS:
+            kwargs = {'inc': [2, 1]} if cls is arrays.ShellSort else {}
+            data = [4, 1, 3, 2]
+            sorter = cls(data, **kwargs)
+            sorter.step()
+            data[:] = [2, 4, 1, 3]
+            reference = cls(data.copy(), **kwargs)
+            with self.subTest(sort=cls.__name__):
+                self.assertIs(sorter.sort(), data)
+                self.assertEqual(data, reference.sort())
+                self.assertEqual(sorter.iteration, reference.iteration)
 
     def test_radix_nonnegative_integers(self) -> None:
         """Radix sort orders nonnegative values in both directions."""

@@ -1,13 +1,13 @@
 # Sorting and hashing
 
-The sorting classes in the root `sorting_array.py` mutate their input when
+The sorting classes in `algorithms/sorting_array.py` mutate their input when
 `sort()` is called and return that same list. Pass `reverse=True` to the
 constructor for descending order. `Comparator.compare(a, b, reverse=False)`
 returns `True` when `a` belongs before `b` in the requested order, and `False`
 otherwise, including ties. The default comparator sorts ascending.
 
 ```python
-from sorting_array import QuickSort, ShellSort, MergeSortRecursive
+from algorithms.sorting_array import QuickSort, ShellSort, MergeSortRecursive
 
 values = [3, -1, 3, 2]
 assert QuickSort(values).sort() is values
@@ -37,7 +37,7 @@ Use `sort()` to run an algorithm to completion. `step()` performs the unit
 described in each class's docstring, with algorithm-specific state handling;
 it is a no-op for recursive sorts and `CountSort`.
 
-Run the class-based sorting regression suite with `python -m unittest test_sorting -v`.
+Run the class-based sorting regression suite with `python -m unittest algorithms.test_sorting -v`.
 
 Linked lists expose `head`, `tail`, and nodes with `data` and `next` fields.
 Sorting preserves the nodes, their payloads, and list size. Insertion and merge

@@ -27,6 +27,40 @@ class RecordingHash(DivisionHashFunction):
 class TestHashing(unittest.TestCase):
     """Tests for hash functions, collision solvers, and hash tables."""
 
+    def test_default_hash_functions_are_independent(self) -> None:
+        """Changing one default strategy cannot affect another table's lookups."""
+        for cls in (OpenAddressHashTable, SeparateChainingHashTable, MergedChainingHashTable):
+            with self.subTest(table=cls.__name__):
+                first, second = cls(5), cls(5)
+                second.insert(0, 'zero')
+                self.assertIsNot(first.hashfunction, second.hashfunction)
+                first.hashfunction.add_number = 1
+                self.assertEqual(second.find(0), 'zero')
+                self.assertEqual(cls(5).hashfunction.add_number, 0)
+
+    def test_default_collision_solvers_are_independent(self) -> None:
+        """Changing another table's probe increment cannot hide colliding keys."""
+        first, second = OpenAddressHashTable(5), OpenAddressHashTable(5)
+        for key in (0, 5):
+            second.insert(key, str(key))
+        self.assertIsNot(first.collisionsolver, second.collisionsolver)
+        first.collisionsolver.step = 2
+        self.assertEqual(second.find(5), '5')
+        self.assertEqual(OpenAddressHashTable(5).collisionsolver.step, 1)
+
+    def test_explicit_strategies_are_retained(self) -> None:
+        """User-provided strategies keep their identity and configured behavior."""
+        function = DivisionHashFunction(add_number=2)
+        for cls in (OpenAddressHashTable, SeparateChainingHashTable, MergedChainingHashTable):
+            table = cls(5, hashfunction=function)
+            self.assertIs(table.hashfunction, function)
+            self.assertEqual(table.insert(0, 'zero'), 2)
+        solver = LinearProbingCollisionSolver(2)
+        table = OpenAddressHashTable(5, collisionsolver=solver, hashfunction=None)
+        self.assertIs(table.collisionsolver, solver)
+        self.assertEqual(table.insert(0, 'zero'), 0)
+        self.assertEqual(table.insert(5, 'five'), 2)
+
     def test_rehashing_uses_current_indices(self) -> None:
         """Rehashing follows current indices and terminates when a cycle repeats."""
         secondary = RecordingHash()

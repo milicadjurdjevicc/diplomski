@@ -1,4 +1,4 @@
-from abc import ABC
+from abc import ABC, abstractmethod
 from typing import Any
 from algorithms.comparator import Comparator, DefaultComparator
 from data_structures.stack import Stack
@@ -9,14 +9,17 @@ class Sorting(ABC):
 
     Subclasses define the work performed by step(). Call sort() to manage the
     algorithm state and complete the sort. Recursive sorts and CountSort do
-    not support incremental steps.
+    not support incremental steps. Every supported step advances its own state;
+    callers do not change iteration. Once complete, further steps do nothing.
+    sort() restarts the algorithm on the current list. Recursive sorts restart
+    within their configured inclusive low/high bounds.
 
     Attributes:
         arr (list[Any]): The input list, retained by reference and modified in place.
         comparator (Comparator): Ordering rule; compare(a, b, reverse) returns
             True when a precedes b and False for equal ordering.
         reverse (bool): Whether to reverse the comparator's ordering.
-        iteration (int): Algorithm-specific pass or element index.
+        iteration (int): Number of completed incremental steps since the last restart.
     """
 
     def __init__(self, arr: list[Any],  comparator: Comparator = DefaultComparator(), reverse: bool = False):
@@ -45,6 +48,7 @@ class Sorting(ABC):
             self.step()
         return self.arr
 
+    @abstractmethod
     def step(self):
         """
         Perform one algorithm-specific step; subclasses supply the operation.
@@ -52,7 +56,7 @@ class Sorting(ABC):
         Returns:
             None: The sorting state and list are updated in place.
         """
-        pass
+        raise NotImplementedError
 
 class InsetionSort(Sorting):
     """
@@ -77,6 +81,8 @@ class InsetionSort(Sorting):
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.iteration >= len(self.arr) - 1:
+            return
         value, j = self.arr[self.iteration + 1], self.iteration + 1
         while j > 0 and self.comparator.compare(value, self.arr[j - 1], self.reverse):
             self.arr[j] = self.arr[j - 1]
@@ -111,6 +117,8 @@ class SelectionSort(Sorting):
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.iteration >= len(self.arr) - 1:
+            return
         best = self.iteration
         for j in range(self.iteration + 1, len(self.arr)):
             if self.comparator.compare(self.arr[j], self.arr[best], self.reverse):
@@ -160,16 +168,17 @@ class ShellSort(Sorting):
         self.iteration = 0
         for i in range(len(self.gaps)):
             self.step()
-            self.iteration += 1
         return self.arr
 
     def step(self):
         """
-        Apply gaps[iteration]; the caller advances iteration between passes.
+        Apply the next gap and advance iteration to the following pass.
 
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.iteration >= len(self.gaps):
+            return
         gap = self.gaps[self.iteration]
         for i in range(gap, len(self.arr)):
             value, j = self.arr[i], i
@@ -177,6 +186,7 @@ class ShellSort(Sorting):
                 self.arr[j] = self.arr[j - gap]
                 j -= gap
             self.arr[j] = value
+        self.iteration += 1
 
 class BubbleSort(Sorting):
     """
@@ -205,11 +215,14 @@ class BubbleSort(Sorting):
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.iteration >= len(self.arr) - 1 or (self.iteration > 0 and not self.changed):
+            return
         self.changed = False
         for i in range(len(self.arr)-1-self.iteration):
             if self.comparator.compare(self.arr[i + 1], self.arr[i], self.reverse):
                 self.arr[i], self.arr[i + 1] = self.arr[i + 1], self.arr[i]
                 self.changed = True
+        self.iteration += 1
 
     def sort(self):
         """
@@ -218,6 +231,8 @@ class BubbleSort(Sorting):
         Returns:
             list[Any]: The same list with the requested range sorted in place.
         """
+        self.iteration = 0
+        self.changed = False
         for i in range(1, len(self.arr)):
             self.step()
             if not self.changed: break
@@ -255,10 +270,12 @@ class ShakerSort(Sorting):
         Returns:
             list[Any]: The same list with the requested range sorted in place.
         """
+        self.iteration = 0
+        self.direction = True
+        self.changed = False
         self.low = 0
         self.high = len(self.arr)-1
         while self.low < self.high:
-            self.changed = False
             self.step()
             if not self.changed:
                 break
@@ -271,7 +288,10 @@ class ShakerSort(Sorting):
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.low >= self.high or (self.iteration > 0 and not self.changed):
+            return
         self.changed = False
+        self.iteration += 1
         if self.direction:
             for i in range(self.low, self.high):
                 if self.comparator.compare(self.arr[i + 1], self.arr[i], self.reverse):
@@ -342,14 +362,13 @@ class QuickSort(Sorting):
         """
         Partition one pending range and push its nontrivial outer partitions.
 
-        Requires a nonempty stack. Trivial ranges are skipped.
+        Trivial ranges are skipped; an empty stack means sorting is complete.
 
         Returns:
             None: The sorting state and list are updated in place.
-
-        Raises:
-            IndexError: If no ranges remain in the stack when the step starts.
         """
+        if self.stack.is_empty():
+            return
         low, high = self.stack.pop()
         while low >= high:
             if self.stack.is_empty(): return
@@ -370,17 +389,20 @@ class QuickSort(Sorting):
 
         if low < left - 1: self.stack.push((low, left - 1))
         if right + 1 < high: self.stack.push((right + 1, high))
+        self.iteration += 1
 
     def sort(self):
         """
-        Process pending partitions and return the same list, sorted in place.
+        Restart partitioning over the current list and return it sorted in place.
 
         Returns:
             list[Any]: The same list with the requested range sorted in place.
         """
+        self.iteration = 0
+        self.stack = Stack()
+        self.stack.push((0, len(self.arr) - 1))
         while not self.stack.is_empty():
             self.step()
-            self.iteration += 1
         return self.arr
 
 class QuickSortRecursive(QuickSort):
@@ -481,10 +503,10 @@ class MergeSort(Sorting):
         Returns:
             list[Any]: The same list with the requested range sorted in place.
         """
+        self.iteration = 0
         self.width = 1
         while self.width < len(self.arr):
             self.step()
-            self.iteration += 1
         return self.arr
 
 
@@ -495,6 +517,8 @@ class MergeSort(Sorting):
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.width >= len(self.arr):
+            return
         for low in range(0, len(self.arr), 2 * self.width):
             middle = min(low + self.width, len(self.arr))
             high = min(low + 2 * self.width, len(self.arr))
@@ -510,6 +534,7 @@ class MergeSort(Sorting):
                     i += 1
             self.arr[low:high] = result + left[i:] + right[j:]
         self.width *= 2
+        self.iteration += 1
 
 class MergeSortRecursive(Sorting):
     """
@@ -633,26 +658,29 @@ class HeapSort(Sorting):
             list[Any]: The same list with the requested range sorted in place.
         """
         self.iteration = 0
-        for i in range(len(self.arr) // 2 - 1, -1, -1):
-            self._adjust(i, len(self.arr))
         for i in range(len(self.arr) - 1, 0, -1):
             self.step()
-            self.iteration += 1
         return self.arr
 
     def step(self):
         """
         Extract one root from the active heap into the sorted suffix.
 
-        The heap must already be built. The caller advances iteration between
-        extractions, as sort() does.
+        The first step builds the heap before extracting its root. Each step
+        advances iteration; calls after the last extraction do nothing.
 
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if self.iteration >= len(self.arr) - 1:
+            return
+        if self.iteration == 0:
+            for index in range(len(self.arr) // 2 - 1, -1, -1):
+                self._adjust(index, len(self.arr))
         i = len(self.arr)-1 - self.iteration
         self.arr[0], self.arr[i] = self.arr[i], self.arr[0]
         self._adjust(0, i)
+        self.iteration += 1
 
 class IntegerSorting(Sorting):
     """
@@ -724,13 +752,13 @@ class RadixSort(IntegerSorting):
         Returns:
             list[Any]: The same list with the requested range sorted in place.
         """
+        self.iteration = 0
+        self.place = 1
         if not self.arr:
             return self.arr
         maximum = max(self.arr)
-        self.place = 1
         while maximum // self.place:
             self.step()
-            self.iteration += 1
         return self.arr
 
     def step(self):
@@ -740,6 +768,8 @@ class RadixSort(IntegerSorting):
         Returns:
             None: The sorting state and list are updated in place.
         """
+        if not self.arr or max(self.arr) < self.place:
+            return
         buckets = [[] for _ in range(10)]
         for value in self.arr:
             digit = (value // self.place) % 10
@@ -752,6 +782,7 @@ class RadixSort(IntegerSorting):
                 result.append(value)
         self.arr[:] = result
         self.place *= 10
+        self.iteration += 1
 
 class CountSort(IntegerSorting):
     """

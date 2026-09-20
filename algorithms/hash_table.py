@@ -21,16 +21,18 @@ class HashTable(ABC):
         hashfunction (HashFunction): Function mapping keys to initial slots.
         rehash_threshold (float): Positive load factor at which growth is suggested.
     """
-    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction(), rehash_threshold: float = 0.5):
+    def __init__(self, size: int, hashfunction: HashFunction | None = None, rehash_threshold: float = 0.5):
         """
         Initialize an empty hash table.
 
         The size argument sets capacity; the stored entry count starts at zero.
-        The hash strategy is retained by reference and must remain consistent.
+        An explicitly supplied hash strategy is retained by reference and must
+        remain consistent. Omitting it creates a separate strategy per table.
 
         Args:
             size (int): Positive number of slots or buckets.
-            hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            hashfunction (HashFunction | None): Hash strategy retained by reference.
+                None creates a new division hash function for this table.
             rehash_threshold (float): Load-factor threshold with 0 < threshold <= 1.
                 Defaults to 0.5; does not trigger automatic resizing.
 
@@ -44,7 +46,7 @@ class HashTable(ABC):
         self._initiate_keys_values(size)
         self.size = 0
         self.capacity = size
-        self.hashfunction = hashfunction
+        self.hashfunction = DivisionHashFunction() if hashfunction is None else hashfunction
         self.rehash_threshold = rehash_threshold
 
     def calculate_hash(self, key: int) -> int:
@@ -214,16 +216,18 @@ class OpenAddressHashTable(HashTable):
         rehash_threshold (float): Load factor at which needs_rehash returns True.
     """
     def __init__(self, size: int,
-                 collisionsolver: HashCollisionSolver = LinearProbingCollisionSolver(),
-                 hashfunction: HashFunction = DivisionHashFunction(),
+                 collisionsolver: HashCollisionSolver | None = None,
+                 hashfunction: HashFunction | None = None,
                  rehash_threshold: float = 0.5):
         """
         Initialize empty probing slots with an entry count of zero.
 
         Args:
             size (int): Positive initial slot count; limits entries until rehashing.
-            collisionsolver (HashCollisionSolver): Probing strategy; defaults to linear probing.
-            hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            collisionsolver (HashCollisionSolver | None): Probing strategy retained by
+                reference. None creates a new linear solver for this table.
+            hashfunction (HashFunction | None): Hash strategy retained by reference.
+                None creates a new division hash function for this table.
             rehash_threshold (float): Load-factor threshold in (0, 1];
                 defaults to 0.5. Growth must be requested with rehash().
 
@@ -232,7 +236,7 @@ class OpenAddressHashTable(HashTable):
                 Also raised if rehash_threshold is not a number in (0, 1].
         """
         super().__init__(size, hashfunction, rehash_threshold)
-        self.collisionsolver = collisionsolver
+        self.collisionsolver = LinearProbingCollisionSolver() if collisionsolver is None else collisionsolver
         self.DELETED = DELETED
 
     def update(self, key: int, value: Any):
@@ -411,14 +415,15 @@ class SeparateChainingHashTable(HashTable):
         hashfunction (HashFunction): Function mapping keys to initial indices.
         rehash_threshold (float): Positive finite load factor at which needs_rehash returns True.
     """
-    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction(),
+    def __init__(self, size: int, hashfunction: HashFunction | None = None,
                  rehash_threshold: float = 0.5):
         """
         Initialize two empty linked lists per bucket and zero stored entries.
 
         Args:
             size (int): Positive initial bucket count, not an entry limit.
-            hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            hashfunction (HashFunction | None): Hash strategy retained by reference.
+                None creates a new division hash function for this table.
             rehash_threshold (float): Positive finite load-factor threshold,
                 which may exceed one. Defaults to 0.5. Resize with rehash().
 
@@ -615,14 +620,15 @@ class MergedChainingHashTable(HashTable):
         free (int | None): First empty slot, or None when full.
         rehash_threshold (float): Load factor at which needs_rehash returns True.
     """
-    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction(),
+    def __init__(self, size: int, hashfunction: HashFunction | None = None,
                  rehash_threshold: float = 0.5):
         """
         Initialize empty chain slots, zero entries, and the free-slot index.
 
         Args:
             size (int): Positive initial slot count; limits entries until rehashing.
-            hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            hashfunction (HashFunction | None): Hash strategy retained by reference.
+                None creates a new division hash function for this table.
             rehash_threshold (float): Load-factor threshold in (0, 1];
                 defaults to 0.5. Growth must be requested with rehash().
 
