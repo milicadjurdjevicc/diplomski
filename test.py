@@ -1,46 +1,47 @@
-from sorting_array import insertion_sort, selection_sort, bubble_sort, quick_sort, quick_sort_r, merge_sort, \
-    merge_sort_r, radix_sort, count_sort, shell_sort, heap_sort
+from sorting_array import (InsetionSort, SelectionSort, BubbleSort, QuickSort,
+                           QuickSortRecursive, MergeSort, MergeSortRecursive,
+                           RadixSort, CountSort, ShellSort, HeapSort)
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("insertion ", insertion_sort(my_list))
+print("insertion ", InsetionSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("selction ", selection_sort(my_list))
+print("selection ", SelectionSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("bubble ", bubble_sort(my_list))
+print("bubble ", BubbleSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("quick ", quick_sort(my_list))
+print("quick ", QuickSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("quick r", quick_sort_r(my_list, 0, len(my_list) - 1))
+print("quick r", QuickSortRecursive(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("merge  ", merge_sort(my_list))
+print("merge  ", MergeSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("merge r", merge_sort_r(my_list, 0, len(my_list) - 1))
+print("merge r", MergeSortRecursive(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("radix ", radix_sort(my_list))
+print("radix ", RadixSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("count ", count_sort(my_list))
+print("count ", CountSort(my_list).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("shell ", shell_sort(my_list, [2, 1]))
+print("shell ", ShellSort(my_list, [2, 1]).sort())
 
 my_list = [5, 6, 9, 1, 4, 98, 0, 5]
 print("before ", my_list)
-print("heap ", heap_sort(my_list))
+print("heap ", HeapSort(my_list).sort())

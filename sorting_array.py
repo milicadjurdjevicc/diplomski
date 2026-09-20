@@ -1,433 +1,529 @@
+from abc import ABC
 from typing import Any
-from comparator import Comparator, DefaultComparator
+from algorithms.comparator import Comparator, DefaultComparator
+from data_structures.stack import Stack
 
-
-def _before(a, b, reverse, comparator):
-    """
-    Check whether the first value precedes the second in the requested order.
-
-    Args:
-        a (Any): First value.
-        b (Any): Second value.
-        reverse (bool): Whether to reverse the comparator's result.
-        comparator (Comparator): The ordering rule.
-
-    Returns:
-        bool: True if a belongs before b.
-    """
-    result = comparator.compare(a, b)
-    return result < 0 if reverse else result > 0
-
-
-def insertion_sort(arr: list[Any], reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Sort the list using insertion sort.
+class Sorting(ABC):
+    """Base class for sorting a list in place with an optional ordering rule.
 
     Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+        arr (list[Any]): List to mutate; sort() returns this same object.
+        comparator (Comparator): compare(a, b, reverse) returns True when a
+            precedes b, and False for ties. Defaults to ascending natural order.
+        reverse (bool): Reverse the ordering when True. Defaults to False.
 
-    Returns:
-        list[Any]: The same list with its values sorted.
+    Attributes:
+        iteration (int): Algorithm-specific pass or element index.
+
+    Subclasses define a step as an insertion, selection, pass, partition, or
+    heap extraction. Use sort() to manage the required state and complete the
+    sort. Recursive sorts and CountSort do not support incremental steps.
     """
-    for i in range(1, len(arr)):
-        value, j = arr[i], i
-        while j > 0 and _before(value, arr[j - 1], reverse, comparator):
-            arr[j] = arr[j - 1]
+
+    def __init__(self, arr: list[Any],  comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Store the input list and ordering settings without copying the list."""
+        self.arr = arr
+        self.comparator = comparator
+        self.reverse = reverse
+        self.iteration = 0
+
+    def sort(self):
+        """Run len(arr) - 1 steps and return the same list, sorted in place."""
+        self.iteration = 0
+        for i in range(1, len(self.arr)):
+            self.step()
+        return self.arr
+
+    def step(self):
+        """Perform one algorithm-specific step; subclasses supply the operation."""
+        pass
+
+class InsetionSort(Sorting):
+    """Stable insertion sort; each step inserts the next unsorted value.
+
+    The public class name retains its existing spelling, InsetionSort.
+    """
+
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize the list and ordering settings described by Sorting."""
+        super().__init__(arr, comparator, reverse)
+
+    def step(self,):
+        """Insert the value at iteration + 1 into the sorted prefix."""
+        value, j = self.arr[self.iteration + 1], self.iteration + 1
+        while j > 0 and self.comparator.compare(value, self.arr[j - 1], self.reverse):
+            self.arr[j] = self.arr[j - 1]
             j -= 1
-        arr[j] = value
-    return arr
+        self.arr[j] = value
+        self.iteration += 1
 
+class SelectionSort(Sorting):
+    """Selection sort that places the next minimum (or maximum) each step.
 
-def selection_sort(arr: list[Any], reverse=False, comparator: Comparator = DefaultComparator()):
+    Swapping the selected value into position can change the order of ties.
     """
-    Sort the list using selection sort.
 
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False   ):
+        """Initialize the list and ordering settings described by Sorting."""
+        super().__init__(arr, comparator, reverse)
 
-    Returns:
-        list[Any]: The same list with its values sorted.
-    """
-    for i in range(len(arr) - 1):
-        best = i
-        for j in range(i + 1, len(arr)):
-            if _before(arr[j], arr[best], reverse, comparator):
+    def step(self):
+        """Select the first value of the remaining suffix and advance iteration."""
+        best = self.iteration
+        for j in range(self.iteration + 1, len(self.arr)):
+            if self.comparator.compare(self.arr[j], self.arr[best], self.reverse):
                 best = j
-        arr[i], arr[best] = arr[best], arr[i]
-    return arr
+        self.arr[self.iteration], self.arr[best] = self.arr[best], self.arr[self.iteration]
+        self.iteration += 1
 
-
-def bubble_sort(arr: list[Any], reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Sort the list using bubble sort.
+class ShellSort(Sorting):
+    """Shellsort using gapped insertion passes; ties need not remain stable.
 
     Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+        arr (list[Any]): List to sort in place.
+        inc (list[int]): Positive gaps, used in order. A final gap of one is
+            appended when missing; the supplied list is copied.
+        comparator (Comparator): Ordering rule, as described by Sorting.
+        reverse (bool): Reverse the ordering when True.
 
-    Returns:
-        list[Any]: The same list with its values sorted.
+    Raises:
+        ValueError: If a gap is not a positive integer.
     """
-    for end in range(len(arr) - 1, 0, -1):
-        changed = False
-        for i in range(end):
-            if _before(arr[i + 1], arr[i], reverse, comparator):
-                arr[i], arr[i + 1] = arr[i + 1], arr[i]
-                changed = True
-        if not changed:
-            break
-    return arr
+
+    def __init__(self, arr: list[Any], inc: list[int], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize sorting state and validate a copy of the gap sequence."""
+        super().__init__(arr, comparator, reverse)
+        self.gaps = list(inc)
+        if any(not isinstance(gap, int) or gap <= 0 for gap in self.gaps):
+            raise ValueError('Shell-sort gaps must be positive integers')
+        if not self.gaps or self.gaps[-1] != 1:
+            self.gaps.append(1)
 
 
-def quick_sort(arr: list[Any], reverse=False, comparator: Comparator = DefaultComparator()):
+    def sort(self):
+        """Apply all gap passes and return the same list, sorted in place."""
+        self.iteration = 0
+        for i in range(len(self.gaps)):
+            self.step()
+            self.iteration += 1
+        return self.arr
+
+    def step(self):
+        """Apply gaps[iteration]; the caller advances iteration between passes."""
+        gap = self.gaps[self.iteration]
+        for i in range(gap, len(self.arr)):
+            value, j = self.arr[i], i
+            while j >= gap and self.comparator.compare(value, self.arr[j - gap], self.reverse):
+                self.arr[j] = self.arr[j - gap]
+                j -= gap
+            self.arr[j] = value
+
+class BubbleSort(Sorting):
+    """Stable bubble sort with early termination after a pass without swaps."""
+
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False   ):
+        """Initialize sorting state and the changed flag for each pass."""
+        super().__init__(arr, comparator, reverse)
+        self.changed = False
+
+    def step(self):
+        """Move the latest-ranked value to the suffix and record any swaps."""
+        self.changed = False
+        for i in range(len(self.arr)-1-self.iteration):
+            if self.comparator.compare(self.arr[i + 1], self.arr[i], self.reverse):
+                self.arr[i], self.arr[i + 1] = self.arr[i + 1], self.arr[i]
+                self.changed = True
+
+    def sort(self):
+        """Run passes until sorted and return the original list."""
+        for i in range(1, len(self.arr)):
+            self.step()
+            if not self.changed: break
+        return self.arr
+
+class ShakerSort(Sorting):
+    """Stable bidirectional bubble sort over shrinking inclusive bounds.
+
+    direction is True for a forward pass and False for a backward pass.
     """
-    Sort the list using iterative three-way quicksort and an explicit stack.
 
-    Process the smaller partition first to keep stack space O(log n).
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False   ):
+        """Initialize bounds and start with a forward pass."""
+        super().__init__(arr, comparator, reverse)
+        self.changed = False
+        self.low, self.high = 0, len(arr)-1
+        self.direction = True
 
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+    def sort(self):
+        """Alternate passes until sorted and return the original list."""
+        self.low = 0
+        self.high = len(self.arr)-1
+        while self.low < self.high:
+            self.changed = False
+            self.step()
+            if not self.changed:
+                break
+        return self.arr
 
-    Returns:
-        list[Any]: The same list with its values sorted.
+    def step(self):
+        """Perform one directional pass, shrink its bound, and switch direction."""
+        self.changed = False
+        if self.direction:
+            for i in range(self.low, self.high):
+                if self.comparator.compare(self.arr[i + 1], self.arr[i], self.reverse):
+                    self.arr[i], self.arr[i + 1] = self.arr[i + 1], self.arr[i]
+                    self.changed = True
+            self.high -= 1
+            self.direction = False
+            return
+        for i in range(self.high, self.low, -1):
+            if self.comparator.compare(self.arr[i], self.arr[i - 1], self.reverse):
+                self.arr[i], self.arr[i - 1] = self.arr[i - 1], self.arr[i]
+                self.changed = True
+        self.low += 1
+        self.direction = True
+
+class QuickSort(Sorting):
+    """Iterative three-way quicksort with an explicit stack of inclusive ranges.
+
+    Pivots use the comparator median of the first, last, and middle values.
+    Equal-ranked values are grouped together; their order is not preserved.
     """
-    stack = [(0, len(arr) - 1)]
-    while stack:
-        low, high = stack.pop()
-        if low >= high:
-            continue
 
-        pivot = arr[(low + high) // 2]
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False   ):
+        """Initialize the pending range stack with the entire list."""
+        super().__init__(arr, comparator, reverse)
+        self.stack = Stack()
+        self.stack.push((0, len(arr)-1))
+
+    def _median_of_three(self, a, b, c):
+        """Return the median of three values in the requested comparator order."""
+        if self.comparator.compare(a, b, self.reverse):
+            if self.comparator.compare(b, c, self.reverse):
+                return b
+            if self.comparator.compare(a, c, self.reverse):
+                return c
+            return a
+        if self.comparator.compare(a, c, self.reverse):
+            return a
+        if self.comparator.compare(b, c, self.reverse):
+            return c
+        return b
+
+    def step(self):
+        """Partition one pending range and push its nontrivial outer partitions.
+
+        Requires a nonempty stack. Trivial ranges are skipped.
+        """
+        low, high = self.stack.pop()
+        while low >= high:
+            if self.stack.is_empty(): return
+            low, high = self.stack.pop()
+
+        pivot = self._median_of_three(self.arr[low], self.arr[high], self.arr[(low + high) // 2])
         left, i, right = low, low, high
         while i <= right:
-            if _before(arr[i], pivot, reverse, comparator):
-                arr[left], arr[i] = arr[i], arr[left]
+            if self.comparator.compare(self.arr[i], pivot, self.reverse):
+                self.arr[left], self.arr[i] = self.arr[i], self.arr[left]
                 left += 1
                 i += 1
-            elif _before(pivot, arr[i], reverse, comparator):
-                arr[i], arr[right] = arr[right], arr[i]
+            elif self.comparator.compare(pivot, self.arr[i], self.reverse):
+                self.arr[i], self.arr[right] = self.arr[right], self.arr[i]
                 right -= 1
             else:
                 i += 1
 
-        if low < left - 1: stack.append((low, left - 1))
-        if right + 1 < high: stack.append((right + 1, high))
-    return arr
+        if low < left - 1: self.stack.push((low, left - 1))
+        if right + 1 < high: self.stack.push((right + 1, high))
 
+    def sort(self):
+        """Process pending partitions and return the same list, sorted in place."""
+        while not self.stack.is_empty():
+            self.step()
+            self.iteration += 1
+        return self.arr
 
-def quick_sort_r(arr: list[Any], low: int, high: int, reverse=False, comparator: Comparator = DefaultComparator()):
+class QuickSortRecursive(QuickSort):
+    """Recursive three-way quicksort using comparator-based median pivots.
+
+    low and high are inclusive bounds, initially covering the entire list.
+    Set them before sort() to sort a subrange. step() does nothing.
     """
-    Sort an inclusive range using three-way quicksort, recursing on both partitions.
 
-    Args:
-        arr (list[Any]): The list to sort in place.
-        low (int): Inclusive starting index.
-        high (int): Inclusive ending index.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize sorting state and inclusive bounds for the entire list."""
+        super().__init__(arr, comparator, reverse)
+        self.low, self.high = 0, len(arr)-1
 
-    Returns:
-        list[Any]: The same list with its values sorted.
+    def step(self):
+        """Do nothing; this recursive algorithm is driven by sort()."""
+        return
 
-    Raises:
-        IndexError: If low is negative or high is outside the list.
+    def sort(self):
+        """Sort the inclusive range in place and return the original list.
+
+        Raises:
+            IndexError: If low is negative or high is outside the list.
+        """
+        if self.low < 0 or self.high >= len(self.arr):
+            raise IndexError('Sort bounds are outside the list')
+        if self.low >= self.high:
+            return self.arr
+
+        pivot = self._median_of_three(self.arr[self.low],
+                                      self.arr[self.high],
+                                      self.arr[((self.low+self.high)//2)])
+        left, i, right = self.low, self.low, self.high
+        while i <= right:
+            if self.comparator.compare(self.arr[i], pivot, self.reverse):
+                self.arr[left], self.arr[i] = self.arr[i], self.arr[left]
+                left += 1
+                i += 1
+            elif self.comparator.compare(pivot, self.arr[i], self.reverse):
+                self.arr[i], self.arr[right] = self.arr[right], self.arr[i]
+                right -= 1
+            else:
+                i += 1
+
+        curr_low, curr_high = self.low, self.high
+        self.low, self.high = self.low, left-1
+        self.sort()
+        self.low, self.high = right+1, curr_high
+        self.sort()
+        self.low, self.high = curr_low, curr_high
+        return self.arr
+
+class MergeSort(Sorting):
+    """Stable bottom-up merge sort using temporary lists for adjacent runs.
+
+    width starts at one and doubles after each step.
     """
-    if low < 0 or high >= len(arr):
-        raise IndexError('Sort bounds are outside the list')
-    if low >= high:
-        return arr
 
-    pivot = arr[(low + high) // 2]
-    left, i, right = low, low, high
-    while i <= right:
-        if _before(arr[i], pivot, reverse, comparator):
-            arr[left], arr[i] = arr[i], arr[left]
-            left += 1
-            i += 1
-        elif _before(pivot, arr[i], reverse, comparator):
-            arr[i], arr[right] = arr[right], arr[i]
-            right -= 1
-        else:
-            i += 1
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize sorting state with runs of width one."""
+        super().__init__(arr, comparator, reverse)
+        self.width = 1
 
-    quick_sort_r(arr, low, left - 1, reverse, comparator)
-    quick_sort_r(arr, right + 1, high, reverse, comparator)
-    return arr
+    def sort(self):
+        """Merge progressively wider runs and return the original list."""
+        self.width = 1
+        while self.width < len(self.arr):
+            self.step()
+            self.iteration += 1
+        return self.arr
 
 
-def merge_sort(arr: list[Any], reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Sort the list using iterative, stable merge sort.
-
-    Merge adjacent runs of length one, then two, four, and so on.
-
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
-
-    Returns:
-        list[Any]: The same list with its values sorted.
-    """
-    width = 1
-    while width < len(arr):
-        for low in range(0, len(arr), 2 * width):
-            middle = min(low + width, len(arr))
-            high = min(low + 2 * width, len(arr))
-            left, right = arr[low:middle], arr[middle:high]
+    def step(self):
+        """Merge all adjacent runs of the current width, then double width."""
+        for low in range(0, len(self.arr), 2 * self.width):
+            middle = min(low + self.width, len(self.arr))
+            high = min(low + 2 * self.width, len(self.arr))
+            left, right = self.arr[low:middle], self.arr[middle:high]
             i = j = 0
             result = []
             while i < len(left) and j < len(right):
-                if _before(right[j], left[i], reverse, comparator):
+                if self.comparator.compare(right[j], left[i], self.reverse):
                     result.append(right[j])
                     j += 1
                 else:
                     result.append(left[i])
                     i += 1
-            arr[low:high] = result + left[i:] + right[j:]
-        width *= 2
-    return arr
+            self.arr[low:high] = result + left[i:] + right[j:]
+        self.width *= 2
 
+class MergeSortRecursive(Sorting):
+    """Stable recursive merge sort using temporary lists for each merge.
 
-def merge_sort_r(arr: list[Any], low: int, high: int, reverse=False, comparator: Comparator = DefaultComparator()):
+    low and high are inclusive bounds, initially covering the entire list.
+    Set them before sort() to sort a subrange. step() does nothing.
     """
-    Sort an inclusive range using stable merge sort, recursing on both halves.
 
-    Args:
-        arr (list[Any]): The list to sort in place.
-        low (int): Inclusive starting index.
-        high (int): Inclusive ending index.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize sorting state and inclusive bounds for the entire list."""
+        super().__init__(arr, comparator, reverse)
+        self.low, self.high = 0, len(arr)-1
 
-    Returns:
-        list[Any]: The same list with its values sorted.
+    def step(self):
+        """Do nothing; this recursive algorithm is driven by sort()."""
+        return
+
+    def sort(self):
+        """Sort the inclusive range in place and return the original list.
+
+        Raises:
+            IndexError: If low is negative or high is outside the list.
+        """
+        if self.low < 0 or self.high >= len(self.arr):
+            raise IndexError('Sort bounds are outside the list')
+        if self.low >= self.high:
+            return self.arr
+        middle = (self.low + self.high) // 2
+        curr_low, curr_high = self.low, self.high
+        self.low, self.high = curr_low, middle
+        self.sort()
+        self.low, self.high = middle+1, curr_high
+        self.sort()
+        self.low, self.high = curr_low, curr_high
+        left, right = self.arr[self.low:middle + 1], self.arr[middle + 1:self.high + 1]
+        i = j = 0
+        result = []
+        while i < len(left) and j < len(right):
+            if self.comparator.compare(right[j], left[i], self.reverse):
+                result.append(right[j])
+                j += 1
+            else:
+                result.append(left[i])
+                i += 1
+        self.arr[self.low:self.high + 1] = result + left[i:] + right[j:]
+        return self.arr
+
+class HeapSort(Sorting):
+    """Heap sort that extracts the latest-ranked value into the sorted suffix.
+
+    Sorting is in place but does not preserve the order of equal-ranked values.
+    """
+
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize the list and ordering settings described by Sorting."""
+        super().__init__(arr, comparator, reverse)
+
+    def _adjust(self, index: int, len: int):
+        """Sift a value down within the first len elements of the list.
+
+        The child subtrees must already be heaps. Values ranked later by the
+        comparator rise above values ranked earlier.
+
+        Args:
+            index (int): Root of the subtree to repair.
+            len (int): Number of elements in the active heap.
+        """
+
+        value = self.arr[index]
+        child = 2 * index + 1
+        while child < len:
+            if child < len - 1 and self.comparator.compare(self.arr[child], self.arr[child + 1], self.reverse):
+                child += 1
+            if not self.comparator.compare(value, self.arr[child], self.reverse):
+                break
+            else:
+                self.arr[index] = self.arr[child]
+                index = child
+                child = 2 * index + 1
+        self.arr[index] = value
+        return
+
+    def sort(self):
+        """Build the heap, extract its values, and return the original list."""
+        self.iteration = 0
+        for i in range(len(self.arr) // 2 - 1, -1, -1):
+            self._adjust(i, len(self.arr))
+        for i in range(len(self.arr) - 1, 0, -1):
+            self.step()
+            self.iteration += 1
+        return self.arr
+
+    def step(self):
+        """Extract one heap root; requires a built heap and caller-owned iteration."""
+        i = len(self.arr)-1 - self.iteration
+        self.arr[0], self.arr[i] = self.arr[i], self.arr[0]
+        self._adjust(0, i)
+
+class IntegerSorting(Sorting):
+    """Base class validating integer input for radix and counting sort.
+
+    These sorts use numeric order and reverse, ignoring the comparator argument.
 
     Raises:
-        IndexError: If low is negative or high is outside the list.
+        TypeError: If any input value is not an integer.
     """
-    if low < 0 or high >= len(arr):
-        raise IndexError('Sort bounds are outside the list')
-    if low >= high:
-        return arr
-    middle = (low + high) // 2
-    merge_sort_r(arr, low, middle, reverse, comparator)
-    merge_sort_r(arr, middle + 1, high, reverse, comparator)
-    left, right = arr[low:middle + 1], arr[middle + 1:high + 1]
-    i = j = 0
-    result = []
-    while i < len(left) and j < len(right):
-        if _before(right[j], left[i], reverse, comparator):
-            result.append(right[j])
-            j += 1
-        else:
-            result.append(left[i])
-            i += 1
-    arr[low:high + 1] = result + left[i:] + right[j:]
-    return arr
 
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Store the sorting settings and validate every input value."""
+        super().__init__(arr, comparator, reverse)
+        self._validate_integers()
 
-def shaker_sort(arr: list[Any], reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Sort the list using bidirectional bubble sort.
+    def _validate_integers(self):
+        """Raise TypeError if the list contains a noninteger value."""
 
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
+        if any(not isinstance(value, int) for value in self.arr):
+            raise TypeError('Counting and radix sorts require integers')
 
-    Returns:
-        list[Any]: The same list with its values sorted.
-    """
-    low, high = 0, len(arr) - 1
-    while low < high:
-        changed = False
-        for i in range(low, high):
-            if _before(arr[i + 1], arr[i], reverse, comparator):
-                arr[i], arr[i + 1] = arr[i + 1], arr[i]
-                changed = True
-        high -= 1
-        for i in range(high, low, -1):
-            if _before(arr[i], arr[i - 1], reverse, comparator):
-                arr[i], arr[i - 1] = arr[i - 1], arr[i]
-                changed = True
-        low += 1
-        if not changed:
-            break
-    return arr
+class RadixSort(IntegerSorting):
+    """LSD radix sort of nonnegative integers using decimal digit buckets.
 
-
-def _validate_integers(arr):
-    """
-    Validate the input for counting and radix sorts.
-
-    Args:
-        arr (list[Any]): Values to validate.
+    Each step processes one digit, starting with the units digit. Numeric
+    descending order is selected with reverse=True; comparator is ignored.
 
     Raises:
-        TypeError: If any value is not an integer.
+        TypeError: If an input value is not an integer.
+        ValueError: If an input value is negative.
     """
-    if any(not isinstance(value, int) for value in arr):
-        raise TypeError('Counting and radix sorts require integers')
 
+    def __init__(self, arr: list[Any],  comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Validate nonnegative integer input and initialize the digit place."""
+        super().__init__(arr, comparator, reverse)
+        if any(value < 0 for value in arr):
+            raise ValueError('Radix sort requires nonnegative integers')
+        self.place = 1
 
-def radix_sort(arr: list[Any], reverse=False):
-    """
-    Sort the list using LSD radix sort.
+    def sort(self):
+        """Process every decimal place and return the original list."""
+        if not self.arr:
+            return self.arr
+        maximum = max(self.arr)
+        self.place = 1
+        while maximum // self.place:
+            self.step()
+            self.iteration += 1
+        return self.arr
 
-    Process nonnegative integers by units, tens, hundreds, and higher digits.
-    Negative values raise ValueError.
-
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-
-    Returns:
-        list[Any]: The same list with its values sorted.
-
-    Raises:
-        TypeError: If any value is not an integer.
-    """
-    _validate_integers(arr)
-    if not arr:
-        return arr
-    if any(value < 0 for value in arr):
-        raise ValueError('Radix sort requires nonnegative integers')
-    maximum = max(arr)
-    place = 1
-    while maximum // place:
+    def step(self):
+        """Distribute by the current digit and advance place by a factor of ten."""
         buckets = [[] for _ in range(10)]
-        for value in arr:
-            digit = (value // place) % 10
+        for value in self.arr:
+            digit = (value // self.place) % 10
             buckets[digit].append(value)
-        digits = range(9, -1, -1) if reverse else range(10)
+        digits = range(9, -1, -1) if self.reverse else range(10)
 
         result = []
         for digit in digits:
             for value in buckets[digit]:
                 result.append(value)
-        arr[:] = result
-        place *= 10
-    return arr
+        self.arr[:] = result
+        self.place *= 10
 
+class CountSort(IntegerSorting):
+    """Counting sort for integers, including negative values.
 
-def count_sort(arr: list[Any], reverse=False):
-    """
-    Sort the list using counting sort.
-
-    Negative integers are supported. Extra space is proportional to the value range.
-
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-
-    Returns:
-        list[Any]: The same list with its values sorted.
+    Extra space is proportional to the numeric range and input length.
+    reverse selects descending numeric order; comparator is ignored.
+    step() does nothing because sort() performs the whole operation.
 
     Raises:
-        TypeError: If any value is not an integer.
-    """
-    _validate_integers(arr)
-    if not arr:
-        return arr
-    minimum, maximum = min(arr), max(arr)
-    counts = [0] * (maximum - minimum + 1)
-    for value in arr:
-        counts[value - minimum] += 1
-    offsets = range(len(counts) - 1, -1, -1) if reverse else range(len(counts))
-
-    result = []
-    for offset in offsets:
-        for _ in range(counts[offset]):
-            result.append(offset + minimum)
-    arr[:] = result
-    return arr
-
-
-def shell_sort(arr: list[Any], inc: list[int], reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Sort the list using Shellsort.
-
-    Args:
-        arr (list[Any]): The list to sort in place.
-        inc (list[int]): Positive gaps to apply; a final gap of one is added if needed.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
-
-    Returns:
-        list[Any]: The same list with its values sorted.
-
-    Raises:
-        ValueError: If a gap is not a positive integer.
-    """
-    gaps = list(inc)
-    if any(not isinstance(gap, int) or gap <= 0 for gap in gaps):
-        raise ValueError('Shell-sort gaps must be positive integers')
-    if not gaps or gaps[-1] != 1:
-        gaps.append(1)
-    for gap in gaps:
-        for i in range(gap, len(arr)):
-            value, j = arr[i], i
-            while j >= gap and _before(value, arr[j - gap], reverse, comparator):
-                arr[j] = arr[j - gap]
-                j -= gap
-            arr[j] = value
-    return arr
-
-def _adjust(arr:list[Any], index: int, len: int, reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Restore heap order by sifting the value at index down in place.
-
-    Assume the child subtrees already satisfy heap order. Keep the value that
-    belongs later in the requested sort order above its children.
-
-    Args:
-        arr (list[Any]): The list containing the heap.
-        index (int): Starting index within the heap; must satisfy 0 <= index < len.
-        len (int): Number of elements in the active heap, excluding the sorted suffix.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
-
-    Returns:
-        None: The heap is adjusted in place.
-    """
-    value = arr[index]
-    child = 2*index + 1
-    while child < len:
-        if child<len-1 and _before(arr[child], arr[child+1], reverse, comparator):
-            child += 1
-        if not _before(value, arr[child], reverse, comparator):
-            break
-        else:
-            arr[index] = arr[child]
-            index = child
-            child = 2*index + 1
-    arr[index] = value
-    return
-
-def heap_sort(arr, reverse=False, comparator: Comparator = DefaultComparator()):
-    """
-    Sort the list using heap sort.
-
-    Args:
-        arr (list[Any]): The list to sort in place.
-        reverse (bool): Whether to reverse the ordering. Defaults to False.
-        comparator (Comparator): Ordering rule; positive means the first value comes before the second.
-
-    Returns:
-        list[Any]: The same list with its values sorted.
+        TypeError: If an input value is not an integer.
     """
 
-    for i in range(len(arr)//2 - 1, -1, -1):
-        _adjust(arr, i, len(arr), reverse, comparator)
-    for i in range(len(arr)-1, 0, -1):
-        arr[0], arr[i] = arr[i], arr[0]
-        _adjust(arr, 0, i, reverse, comparator)
-    return arr
+    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
+        """Initialize sorting state and validate integer input."""
+        super().__init__(arr, comparator, reverse)
+
+    def sort(self):
+        """Count occurrences and rebuild the original list in numeric order."""
+        if not self.arr:
+            return self.arr
+        minimum, maximum = min(self.arr), max(self.arr)
+        counts = [0] * (maximum - minimum + 1)
+        for value in self.arr:
+            counts[value - minimum] += 1
+        offsets = range(len(counts) - 1, -1, -1) if self.reverse else range(len(counts))
+
+        result = []
+        for offset in offsets:
+            for _ in range(counts[offset]):
+                result.append(offset + minimum)
+        self.arr[:] = result
+        return self.arr
+
+    def step(self):
+        """Do nothing; counting sort is performed entirely by sort()."""
+        return

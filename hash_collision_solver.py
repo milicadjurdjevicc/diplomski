@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from hash_function import HashFunction
+from algorithms.hash_function import HashFunction
 
 DELETED = object()
 

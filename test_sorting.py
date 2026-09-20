@@ -2,38 +2,39 @@ import random
 import unittest
 
 import sorting_array as arrays
-from comparator import Comparator
+from algorithms.comparator import Comparator
 
 
 class AbsoluteComparator(Comparator):
     """Compare values by their absolute magnitude."""
 
-    def compare(self, a, b) -> int:
-        """Return a positive value when a has the smaller magnitude."""
-        return (abs(a) < abs(b)) - (abs(a) > abs(b))
+    def compare(self, a, b, reverse: bool = False) -> bool:
+        """Return whether a precedes b by magnitude in the requested order."""
+        return abs(a) > abs(b) if reverse else abs(a) < abs(b)
 
 
-ARRAY_SORTS = [arrays.insertion_sort, arrays.selection_sort, arrays.bubble_sort,
-               arrays.quick_sort, arrays.merge_sort, arrays.shaker_sort,
-               arrays.radix_sort, arrays.count_sort, arrays.shell_sort, arrays.heap_sort]
+ARRAY_SORTS = [arrays.InsetionSort, arrays.SelectionSort, arrays.BubbleSort,
+               arrays.QuickSort, arrays.QuickSortRecursive, arrays.MergeSort,
+               arrays.MergeSortRecursive, arrays.ShakerSort, arrays.RadixSort,
+               arrays.CountSort, arrays.ShellSort, arrays.HeapSort]
 
 
 class TestSorting(unittest.TestCase):
-    """Tests for array sorting algorithms."""
+    """Tests for sorting instances and their in-place sort() API."""
 
     def test_radix_nonnegative_integers(self) -> None:
         """Radix sort orders nonnegative values in both directions."""
         for source in ([], [0], [0, 0], [170, 45, 75, 90, 802, 24, 2, 66, 0, 45]):
             for reverse in (False, True):
                 data = source.copy()
-                self.assertIs(arrays.radix_sort(data, reverse), data)
+                self.assertIs(arrays.RadixSort(data, reverse=reverse).sort(), data)
                 self.assertEqual(data, sorted(source, reverse=reverse))
 
     def test_radix_rejects_negative_integers(self) -> None:
         """Negative values raise without changing the input."""
         data = [5, -1, 3]
         with self.assertRaises(ValueError):
-            arrays.radix_sort(data)
+            arrays.RadixSort(data)
         self.assertEqual(data, [5, -1, 3])
 
     def test_array_sorts(self) -> None:
@@ -44,12 +45,13 @@ class TestSorting(unittest.TestCase):
         for sort in ARRAY_SORTS:
             for reverse in (False, True):
                 for source in cases:
-                    if sort is arrays.radix_sort:
+                    if sort is arrays.RadixSort:
                         source = [abs(value) for value in source]
                     with self.subTest(sort=sort.__name__, reverse=reverse, source=source):
                         data = source.copy()
-                        kwargs = {'inc': [7, 3]} if sort is arrays.shell_sort else {}
-                        self.assertIs(sort(data, reverse=reverse, **kwargs), data)
+                        kwargs = {'inc': [7, 3]} if sort is arrays.ShellSort else {}
+                        sorter = sort(data, reverse=reverse, **kwargs)
+                        self.assertIs(sorter.sort(), data)
                         self.assertEqual(data, sorted(source, reverse=reverse))
 
     def test_comparators(self) -> None:
@@ -59,47 +61,89 @@ class TestSorting(unittest.TestCase):
         for reverse in (False, True):
             expected = sorted(source, key=abs, reverse=reverse)
             for sort in ARRAY_SORTS:
-                if sort in (arrays.radix_sort, arrays.count_sort):
+                if sort in (arrays.RadixSort, arrays.CountSort):
                     continue
                 data = source.copy()
-                kwargs = {'inc': [4]} if sort is arrays.shell_sort else {}
-                sort(data, reverse=reverse, comparator=comparator, **kwargs)
+                kwargs = {'inc': [4]} if sort is arrays.ShellSort else {}
+                sort(data, reverse=reverse, comparator=comparator, **kwargs).sort()
                 self.assertEqual(data, expected, sort.__name__)
 
     def test_stable_sorts_preserve_equal_value_order(self) -> None:
         """Stable sorts keep the original order of equally ranked values."""
-        for sort in (arrays.insertion_sort, arrays.bubble_sort, arrays.merge_sort, arrays.shaker_sort):
+        for sort in (arrays.InsetionSort, arrays.BubbleSort, arrays.MergeSort,
+                     arrays.MergeSortRecursive, arrays.ShakerSort):
             for reverse in (False, True):
                 data = [-2, 2, -1, 1, -2, 2]
                 expected = sorted(data, key=abs, reverse=reverse)
-                sort(data, reverse=reverse, comparator=AbsoluteComparator())
+                sort(data, reverse=reverse, comparator=AbsoluteComparator()).sort()
                 self.assertEqual(data, expected)
 
     def test_recursive_sorts_respect_subrange(self) -> None:
         """Recursive sorts change only the requested inclusive range."""
-        for sort in (arrays.quick_sort_r, arrays.merge_sort_r):
-            data = [99, 3, 1, 2, -99]
-            self.assertIs(sort(data, 1, 3), data)
-            self.assertEqual(data, [99, 1, 2, 3, -99])
+        for sort in (arrays.QuickSortRecursive, arrays.MergeSortRecursive):
+            for reverse in (False, True):
+                data = [99, 3, 1, 2, -99]
+                sorter = sort(data, reverse=reverse)
+                sorter.low, sorter.high = 1, 3
+                self.assertIs(sorter.sort(), data)
+                self.assertEqual(data, [99, *sorted([3, 1, 2], reverse=reverse), -99])
+                self.assertEqual((sorter.low, sorter.high), (1, 3))
 
     def test_quick_sort_handles_large_sorted_input(self) -> None:
         """Iterative quicksort handles a large already sorted list."""
         data = list(range(4000))
-        arrays.quick_sort(data)
+        arrays.QuickSort(data).sort()
         self.assertEqual(data, list(range(4000)))
 
     def test_integer_sorts_reject_nonintegers(self) -> None:
         """Counting and radix sorts reject noninteger values."""
-        for sort in (arrays.radix_sort, arrays.count_sort):
+        for sort in (arrays.RadixSort, arrays.CountSort):
             with self.assertRaises(TypeError):
                 sort([1, 2.5])
 
     def test_shell_sort_rejects_nonpositive_gap(self) -> None:
         """Shellsort rejects a zero gap."""
         with self.assertRaises(ValueError):
-            arrays.shell_sort([2, 1], [0])
+            arrays.ShellSort([2, 1], [0])
+
+    def test_insertion_steps(self) -> None:
+        """Each insertion step grows the sorted prefix by one value."""
+        data = [3, 2, 1]
+        sorter = arrays.InsetionSort(data)
+        sorter.step()
+        self.assertEqual(data, [2, 3, 1])
+        sorter.step()
+        self.assertEqual(data, [1, 2, 3])
+
+    def test_shaker_steps_alternate_direction(self) -> None:
+        """Forward and backward passes each shrink their own bound."""
+        sorter = arrays.ShakerSort([4, 3, 2, 1])
+        sorter.step()
+        self.assertEqual(sorter.arr, [3, 2, 1, 4])
+        self.assertFalse(sorter.direction)
+        sorter.step()
+        self.assertEqual(sorter.arr, [1, 3, 2, 4])
+        self.assertTrue(sorter.direction)
+        self.assertEqual((sorter.low, sorter.high), (1, 2))
+
+    def test_shell_sort_can_restart(self) -> None:
+        """sort() starts at the first gap when called again."""
+        data = [3, 1, 2]
+        sorter = arrays.ShellSort(data, [2])
+        sorter.sort()
+        data[:] = [2, 3, 1]
+        self.assertIs(sorter.sort(), data)
+        self.assertEqual(data, [1, 2, 3])
+
+    def test_recursive_sorts_reject_invalid_bounds(self) -> None:
+        """Recursive classes validate their public inclusive bounds."""
+        for sort in (arrays.QuickSortRecursive, arrays.MergeSortRecursive):
+            for low, high in ((-1, 1), (0, 2)):
+                sorter = sort([2, 1])
+                sorter.low, sorter.high = low, high
+                with self.assertRaises(IndexError):
+                    sorter.sort()
 
 
 if __name__ == "__main__":
     unittest.main()
-

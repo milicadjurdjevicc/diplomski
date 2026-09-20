@@ -1,13 +1,17 @@
 from abc import ABC, abstractmethod
 from typing import Any
-from hash_collision_solver import DELETED, HashCollisionSolver, LinearProbingCollisionSolver
-from hash_function import HashFunction, DivisionHashFunction, _validate
-from linked_list import LinkedList
+from algorithms.hash_collision_solver import DELETED, HashCollisionSolver, LinearProbingCollisionSolver
+from algorithms.hash_function import HashFunction, DivisionHashFunction, _validate
+from data_structures.linked_list import LinkedList
 
 
 class HashTable(ABC):
     """
     An abstract hash table with integer keys and configurable hashing.
+
+    Keys are unique and values may include None. Resizing is explicit: call
+    needs_rehash() to check the load factor, then rehash() to resize the table.
+    Insertion does not resize automatically. Rehashing may change entry indices.
 
     Attributes:
         keys (list): Key storage, organized according to the collision strategy.
@@ -15,24 +19,33 @@ class HashTable(ABC):
         size (int): Number of stored key-value pairs.
         capacity (int): Number of slots for key-value pairs.
         hashfunction (HashFunction): Function mapping keys to initial slots.
+        rehash_threshold (float): Positive load factor at which growth is suggested.
     """
-    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction()):
+    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction(), rehash_threshold: float = 0.5):
         """
         Initialize an empty hash table.
+
+        The size argument sets capacity; the stored entry count starts at zero.
+        The hash strategy is retained by reference and must remain consistent.
 
         Args:
             size (int): Positive number of slots or buckets.
             hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            rehash_threshold (float): Load-factor threshold with 0 < threshold <= 1.
+                Defaults to 0.5; does not trigger automatic resizing.
 
         Raises:
             ValueError: If size is not a positive integer.
+                Also raised if rehash_threshold is not a number in (0, 1].
         """
         _validate(0, size)
-        self.keys = [None for _ in range(size)]
-        self.values = [None for _ in range(size)]
+        if not isinstance(rehash_threshold, (int, float)) or not 0 < rehash_threshold <= 1:
+            raise ValueError('Rehash threshold must be a number in (0, 1]')
+        self._initiate_keys_values(size)
         self.size = 0
         self.capacity = size
         self.hashfunction = hashfunction
+        self.rehash_threshold = rehash_threshold
 
     def calculate_hash(self, key: int) -> int:
         """
@@ -55,7 +68,7 @@ class HashTable(ABC):
         return entry
 
     @abstractmethod
-    def insert(self, key: int, value: Any) -> int:
+    def insert(self, key: int, value: Any) -> int | None:
         """
         Insert a new key-value pair into the table.
 
@@ -64,7 +77,8 @@ class HashTable(ABC):
             value (Any): The value to store.
 
         Returns:
-            int: The slot or bucket containing the inserted entry .
+            int | None: The inserted slot or bucket, or None if probing cannot
+                reach an available slot.
 
         Raises:
             KeyError: If the key already exists.
@@ -140,10 +154,54 @@ class HashTable(ABC):
         """
         pass
 
+    @abstractmethod
+    def _initiate_keys_values(self, size: int) -> None:
+        """
+        Replace key and value storage with empty arrays.
+
+        Args:
+            size (int): Validated positive number of slots to allocate.
+
+        This internal helper does not change the entry count or capacity.
+        Subclasses override it to allocate their own storage layout.
+        """
+        pass
+
+    @abstractmethod
+    def rehash(self, new_capacity: int) -> None:
+        """
+        Rebuild the table at the requested capacity using its hash strategy.
+
+        Resizing may grow or shrink storage, or rebuild it at the same capacity.
+        Stored values are preserved by reference; entry indices may change.
+        A failed rebuild restores the original storage and entry count.
+
+        Args:
+            new_capacity (int): Positive target number of slots or buckets.
+
+        Raises:
+            ValueError: If new_capacity is not a positive integer or the hash
+                function returns an invalid index.
+            OverflowError: If the collision strategy cannot fit all entries.
+        """
+        pass
+
+    def needs_rehash(self) -> bool:
+        """
+        Check whether the current load factor reaches the configured threshold.
+
+        Returns:
+            bool: True when size / capacity >= rehash_threshold. This method
+                does not resize the table or predict probe exhaustion.
+        """
+        return (self.size / self.capacity) >= self.rehash_threshold
 
 class OpenAddressHashTable(HashTable):
     """
-    A fixed-capacity hash table resolving collisions through probing.
+    A hash table resolving collisions through probing, with explicit resizing.
+
+    Deleted slots retain a sentinel to preserve lookup paths and can be reused.
+    Some probe sequences exhaust reachable slots before the table is full.
 
     Attributes:
         keys (list): Key storage, organized according to the collision strategy.
@@ -153,22 +211,27 @@ class OpenAddressHashTable(HashTable):
         hashfunction (HashFunction): Function mapping keys to initial indices.
         collisionsolver (HashCollisionSolver): Strategy used to probe occupied slots.
         DELETED (object): Sentinel marking a removed entry.
+        rehash_threshold (float): Load factor at which needs_rehash returns True.
     """
     def __init__(self, size: int,
                  collisionsolver: HashCollisionSolver = LinearProbingCollisionSolver(),
-                 hashfunction: HashFunction = DivisionHashFunction()):
+                 hashfunction: HashFunction = DivisionHashFunction(),
+                 rehash_threshold: float = 0.5):
         """
-        Initialize an empty hash table.
+        Initialize empty probing slots with an entry count of zero.
 
         Args:
-            size (int): Positive number of slots or buckets.
+            size (int): Positive initial slot count; limits entries until rehashing.
             collisionsolver (HashCollisionSolver): Probing strategy; defaults to linear probing.
             hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            rehash_threshold (float): Load-factor threshold in (0, 1];
+                defaults to 0.5. Growth must be requested with rehash().
 
         Raises:
             ValueError: If size is not a positive integer.
+                Also raised if rehash_threshold is not a number in (0, 1].
         """
-        super().__init__(size, hashfunction)
+        super().__init__(size, hashfunction, rehash_threshold)
         self.collisionsolver = collisionsolver
         self.DELETED = DELETED
 
@@ -280,12 +343,65 @@ class OpenAddressHashTable(HashTable):
         return str({key: self.values[i] for i, key in enumerate(self.keys)
                     if key is not None and key is not DELETED})
 
+    def rehash(self, new_capacity: int) -> None:
+        """
+        Reinsert live entries into new probing storage, discarding deleted slots.
+
+        The capacity may grow, shrink, or stay the same. Slot indices may change.
+        If reinsertion fails, the original storage and entry count are restored.
+
+        Args:
+            new_capacity (int): Positive slot count, at least the entry count.
+
+        Raises:
+            ValueError: If new_capacity is not a positive integer or hashing
+                returns an invalid index.
+            OverflowError: If new_capacity is smaller than the entry count or
+                the probe sequence cannot place every entry.
+        """
+        _validate(0, new_capacity)
+        if new_capacity < self.size:
+            raise OverflowError('New capacity cannot hold all entries')
+
+        old_capacity = self.capacity
+        old_size = self.size
+        old_keys = self.keys
+        old_values = self.values
+
+        try:
+            self._initiate_keys_values(new_capacity)
+            self.size = 0
+            self.capacity = new_capacity
+            for i in range(old_capacity):
+                if old_keys[i] is None or old_keys[i] is DELETED:
+                    continue
+                if self.insert(old_keys[i], old_values[i]) is None:
+                    raise OverflowError('Cannot rehash all entries with this probing strategy')
+        except Exception:
+            self.keys, self.values = old_keys, old_values
+            self.capacity, self.size = old_capacity, old_size
+            raise
+
+    def _initiate_keys_values(self, size: int) -> None:
+        """
+        Allocate empty key and value arrays without changing size or capacity.
+
+        Args:
+            size (int): Validated positive number of slots.
+        """
+        self.keys = [None for _ in range(size)]
+        self.values = [None for _ in range(size)]
+
 
 class SeparateChainingHashTable(HashTable):
     """
     A hash table storing colliding keys and values in parallel linked lists.
 
     The number of entries may exceed the number of buckets.
+    Each key and value occupy matching positions in parallel bucket lists.
+    Buckets are resized only by an explicit call to rehash().
+    Rehashing is suggested when the entry count divided by the bucket count
+    reaches the threshold, which may exceed one.
 
     Attributes:
         keys (list[LinkedList]): One linked list of keys per bucket.
@@ -293,19 +409,37 @@ class SeparateChainingHashTable(HashTable):
         size (int): Number of stored key-value pairs.
         capacity (int): Number of slots or buckets.
         hashfunction (HashFunction): Function mapping keys to initial indices.
+        rehash_threshold (float): Positive finite load factor at which needs_rehash returns True.
     """
-    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction()):
+    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction(),
+                 rehash_threshold: float = 0.5):
         """
-        Initialize an empty hash table.
+        Initialize two empty linked lists per bucket and zero stored entries.
 
         Args:
-            size (int): Positive number of slots or buckets.
+            size (int): Positive initial bucket count, not an entry limit.
             hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            rehash_threshold (float): Positive finite load-factor threshold,
+                which may exceed one. Defaults to 0.5. Resize with rehash().
 
         Raises:
             ValueError: If size is not a positive integer.
+                Also raised if rehash_threshold is not a positive finite number.
         """
-        super().__init__(size, hashfunction)
+        super().__init__(size, hashfunction, 1)
+        if not isinstance(rehash_threshold, (int, float)) or not 0 < rehash_threshold < float('inf'):
+            raise ValueError('Rehash threshold must be a positive finite number')
+        self.rehash_threshold = rehash_threshold
+
+    def _initiate_keys_values(self, size: int) -> None:
+        """
+        Replace storage with independent empty key and value lists per bucket.
+
+        Args:
+            size (int): Validated positive bucket count.
+
+        The entry count and capacity are managed by the caller.
+        """
         self.keys = [LinkedList() for _ in range(size)]
         self.values = [LinkedList() for _ in range(size)]
 
@@ -431,10 +565,43 @@ class SeparateChainingHashTable(HashTable):
                 key_node, value_node = key_node.next, value_node.next
         return str(entries)
 
+    def rehash(self, new_capacity: int) -> None:
+        """
+        Reinsert every linked-list entry into new buckets.
+
+        Any positive bucket count is allowed, including counts smaller than
+        the number of entries. Bucket indices may change. Values are retained
+        by reference. A failed rebuild restores the original lists and counts.
+
+        Args:
+            new_capacity (int): Positive target bucket count.
+
+        Raises:
+            ValueError: If new_capacity is not a positive integer or the hash
+                function returns an invalid index.
+        """
+        _validate(0, new_capacity)
+        old_capacity, old_size = self.capacity, self.size
+        old_keys, old_values = self.keys, self.values
+        try:
+            self._initiate_keys_values(new_capacity)
+            self.capacity, self.size = new_capacity, 0
+            for i in range(old_capacity):
+                key_node, value_node = old_keys[i].head, old_values[i].head
+                while key_node is not None:
+                    self.insert(key_node.info, value_node.info)
+                    key_node, value_node = key_node.next, value_node.next
+        except Exception:
+            self.keys, self.values = old_keys, old_values
+            self.capacity, self.size = old_capacity, old_size
+            raise
+
 
 class MergedChainingHashTable(HashTable):
     """
-    A fixed-capacity hash table storing coalesced chains within its slots.
+    A hash table storing coalesced chains within explicitly resizable slots.
+
+    Collisions use the first free slot and append it to the existing chain.
 
     Removal rebuilds the table to preserve shared chain roots. Surviving entries
     may move to different slots.
@@ -446,22 +613,24 @@ class MergedChainingHashTable(HashTable):
         capacity (int): Number of slots or buckets.
         hashfunction (HashFunction): Function mapping keys to initial indices.
         free (int | None): First empty slot, or None when full.
+        rehash_threshold (float): Load factor at which needs_rehash returns True.
     """
-    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction()):
+    def __init__(self, size: int, hashfunction: HashFunction = DivisionHashFunction(),
+                 rehash_threshold: float = 0.5):
         """
-        Initialize an empty hash table.
+        Initialize empty chain slots, zero entries, and the free-slot index.
 
         Args:
-            size (int): Positive number of slots or buckets.
+            size (int): Positive initial slot count; limits entries until rehashing.
             hashfunction (HashFunction): Hash strategy; defaults to division hashing.
+            rehash_threshold (float): Load-factor threshold in (0, 1];
+                defaults to 0.5. Growth must be requested with rehash().
 
         Raises:
             ValueError: If size is not a positive integer.
+                Also raised if rehash_threshold is not a number in (0, 1].
         """
-        super().__init__(size, hashfunction)
-        self.keys = [[None, None] for _ in range(size)]
-        self.values = [[None] for _ in range(size)]
-        self.free = 0
+        super().__init__(size, hashfunction, rehash_threshold)
 
     def insert(self, key: int, value: Any):
         """
@@ -492,10 +661,11 @@ class MergedChainingHashTable(HashTable):
         self.keys[entry] = [key, None]
         self.values[entry] = [value]
         self.size += 1
+        self.free = None
         for i, item in enumerate(self.keys):
             if item[0] is None:
                 self.free = i
-                break;
+                break
         return entry
 
     def remove(self, key: int):
@@ -515,10 +685,9 @@ class MergedChainingHashTable(HashTable):
             return None
         remaining = []
         for i in range(self.capacity):
-            if self.keys[i][0] is not None and i!= entry:
+            if self.keys[i][0] is not None and i != entry:
                 remaining.append((self.keys[i][0], self.values[i][0]))
-        self.keys = [[None, None] for _ in range(self.capacity)]
-        self.values = [[None] for _ in range(self.capacity)]
+        self._initiate_keys_values(self.capacity)
         self.size, self.free = 0, 0
         for stored, value in remaining:
             self.insert(stored, value)
@@ -585,3 +754,52 @@ class MergedChainingHashTable(HashTable):
         """
         return str({item[0]: self.values[i][0] for i, item in enumerate(self.keys)
                     if item[0] is not None})
+
+    def _initiate_keys_values(self, size: int) -> None:
+        """
+        Allocate empty chain storage and reset the first free slot to zero.
+
+        Args:
+            size (int): Validated positive slot count.
+
+        Keys contain [key, next_index] pairs and values contain [value] lists.
+        Empty slots use [None, None] and [None], respectively. The caller
+        manages the entry count and capacity.
+        """
+        self.keys = [[None, None] for _ in range(size)]
+        self.values = [[None] for _ in range(size)]
+        self.free = 0
+
+    def rehash(self, new_capacity: int) -> None:
+        """
+        Rebuild coalesced chains and the free-slot index at a new capacity.
+
+        The capacity may grow, shrink, or stay the same. Each occupied slot is
+        reinserted once, including entries in shared chains. Slot indices may
+        change. A failed rebuild restores the original storage and free slot.
+
+        Args:
+            new_capacity (int): Positive slot count, at least the entry count.
+
+        Raises:
+            ValueError: If new_capacity is not a positive integer or the hash
+                function returns an invalid index.
+            OverflowError: If new_capacity is smaller than the entry count.
+        """
+        _validate(0, new_capacity)
+        if new_capacity < self.size:
+            raise OverflowError('New capacity cannot hold all entries')
+        old_capacity, old_size = self.capacity, self.size
+        old_keys, old_values = self.keys, self.values
+        old_free = self.free
+        try:
+            self._initiate_keys_values(new_capacity)
+            self.capacity, self.size = new_capacity, 0
+            for i in range(old_capacity):
+                if old_keys[i][0] is not None:
+                    self.insert(old_keys[i][0], old_values[i][0])
+        except Exception:
+            self.keys, self.values = old_keys, old_values
+            self.capacity, self.size = old_capacity, old_size
+            self.free = old_free
+            raise

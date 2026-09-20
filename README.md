@@ -1,29 +1,43 @@
 # Sorting and hashing
 
-All sorting functions mutate their input and return that same object. Use
-`reverse=True` for descending order. `Comparator.compare(a, b)` must return a
-positive number when `a` belongs before `b`, a negative number when it belongs
-after `b`, and zero for equal ordering. The default comparator sorts ascending.
+The sorting classes in the root `sorting_array.py` mutate their input when
+`sort()` is called and return that same list. Pass `reverse=True` to the
+constructor for descending order. `Comparator.compare(a, b, reverse=False)`
+returns `True` when `a` belongs before `b` in the requested order, and `False`
+otherwise, including ties. The default comparator sorts ascending.
 
 ```python
-from sorting_array import quick_sort, shell_sort
-from linked_list import LinkedList
-from sorting_linked_list import merge_sort_linked_list
+from sorting_array import QuickSort, ShellSort, MergeSortRecursive
 
 values = [3, -1, 3, 2]
-quick_sort(values)
-shell_sort(values, inc=[5, 3, 1], reverse=True)
-chain = LinkedList(values)
-merge_sort_linked_list(chain)
-assert list(chain) == [-1, 2, 3, 3]
+assert QuickSort(values).sort() is values
+assert values == [-1, 2, 3, 3]
+ShellSort(values, inc=[5, 3, 1], reverse=True).sort()
+assert values == [3, 3, 2, -1]
+
+sorter = MergeSortRecursive(values)
+sorter.low, sorter.high = 1, 3
+sorter.sort()
+assert values == [3, -1, 2, 3]
 ```
 
-`quick_sort_r` and `merge_sort_r` accept inclusive `low`/`high` bounds.
-Shell sort adds a final gap of one if needed. Linked-list shell sort accepts
-either a positive starting increment (repeatedly halved) or a gap sequence.
-Radix sort accepts nonnegative integers; counting sort also accepts negatives. Counting sort
-requires memory proportional to the range of values. Linked-list integer sorts
-apply an additional merge sort when given a custom comparator.
+Available classes are `InsetionSort` (existing spelling), `SelectionSort`,
+`ShellSort`, `BubbleSort`, `ShakerSort`, `QuickSort`, `QuickSortRecursive`,
+`MergeSort`, `MergeSortRecursive`, `HeapSort`, `RadixSort`, and `CountSort`.
+Insertion, bubble, shaker, and both merge sorts preserve comparator ties.
+
+`QuickSortRecursive` and `MergeSortRecursive` expose inclusive `low`/`high`
+bounds, initially covering the whole list. `ShellSort` requires an `inc` gap
+sequence and appends a final gap of one if needed. `RadixSort` accepts only
+nonnegative integers; `CountSort` also accepts negatives and uses space
+proportional to the value range and input length. Both integer sorts ignore
+the comparator argument and use numeric order with the requested `reverse`.
+
+Use `sort()` to run an algorithm to completion. `step()` performs the unit
+described in each class's docstring, with algorithm-specific state handling;
+it is a no-op for recursive sorts and `CountSort`.
+
+Run the class-based sorting regression suite with `python -m unittest test_sorting -v`.
 
 Linked lists expose `head`, `tail`, and nodes with `data` and `next` fields.
 Sorting preserves the nodes, their payloads, and list size. Insertion and merge
@@ -63,7 +77,7 @@ parameter/capacity combinations reach only part of the table. In that case an
 insertion can return `None` even if another slot is empty. Deleted slots are
 reusable and do not terminate a search.
 
-Hash formula conventions are documented in `hash_function.py`: division uses
+Hash formula conventions are documented in `algorithms/hash_function.py`: division uses
 `(mul_number * key + add_number) % capacity`; multiplication uses the fractional
 part of `key * c`; mean-square extracts central decimal digits; construction
 adds decimal groups; base conversion evaluates the initial-base digits as a
