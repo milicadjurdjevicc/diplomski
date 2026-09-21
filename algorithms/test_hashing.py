@@ -8,7 +8,7 @@ from algorithms.hash_function import (
 )
 from algorithms.hash_collision_solver import (
     DELETED, LinearProbingCollisionSolver, QuadraticProbingCollisionSolver,
-    RehashProbingSolver,
+    RehashProbingSolver, DoubleHashingCollisionSolver,
 )
 
 
@@ -26,6 +26,70 @@ class RecordingHash(DivisionHashFunction):
 
 class TestHashing(unittest.TestCase):
     """Tests for hash functions, collision solvers, and hash tables."""
+
+    def test_double_hashing_uses_original_key(self) -> None:
+        """The secondary hash is evaluated once per search on the original key."""
+        secondary = RecordingHash()
+        solver = DoubleHashingCollisionSolver(secondary)
+        # h2(4) = 2 modulo 7; probe from 1 through 3 to 5.
+        keys = [None, 10, None, 20, None, None, None]
+        self.assertEqual(solver.solve_collision(keys, 4, 1), 5)
+        self.assertEqual(secondary.calls, [4])
+        secondary.calls.clear()
+        keys[3], keys[5] = DELETED, 4
+        self.assertEqual(solver.find(keys, 4, 1), 5)
+        self.assertEqual(secondary.calls, [4])
+        self.assertEqual(solver.solve_collision(keys, 4, 1), 3)
+        secondary.calls.clear()
+        self.assertEqual(solver.solve_collision([None] * 7, 4, 1), 1)
+        self.assertEqual(secondary.calls, [4])
+
+    def test_double_hashing_returns_probe_list(self) -> None:
+        """Probe indices are returned as a complete list, including short cycles."""
+        solver = DoubleHashingCollisionSolver(DivisionHashFunction())
+        self.assertEqual(solver._indices(2, 1, 7), [1, 3, 5, 0, 2, 4, 6])
+        self.assertEqual(solver._indices(2, 0, 4), [0, 2])
+        self.assertEqual(solver._indices(0, 0, 3), [0, 1, 2])
+        self.assertEqual(solver._indices(2, 0, 1), [0])
+        self.assertEqual(solver._indices(2, 0, 0), [])
+
+    def test_double_hashing_zero_step_and_cycles(self) -> None:
+        """Zero steps make progress; non-coprime steps terminate at their cycle."""
+        solver = DoubleHashingCollisionSolver(DivisionHashFunction())
+        self.assertEqual(solver.solve_collision([10, None, None], 3, 0), 1)
+        self.assertIsNone(solver.solve_collision([10, None, 20, None], 2, 0))
+        self.assertIsNone(solver.find([10, None, 20, None], 2, 0))
+        self.assertIsNone(solver.solve_collision([], 1, 0))
+        self.assertIsNone(solver.find([], 1, 0))
+        self.assertEqual(solver.solve_collision([None], 1, 0), 0)
+        self.assertIsNone(solver.solve_collision([10], 1, 0))
+        self.assertEqual(solver.find([10], 10, 0), 0)
+
+    def test_double_hashing_rejects_invalid_secondary_hash(self) -> None:
+        """An invalid secondary index raises before indexing the slot array."""
+        class InvalidHash(DivisionHashFunction):
+            def hash(self, key, hash_capacity):
+                return invalid
+
+        for invalid in (-1, 5, 1.5, None):
+            with self.subTest(result=invalid):
+                solver = DoubleHashingCollisionSolver(InvalidHash())
+                with self.assertRaises(ValueError):
+                    solver.solve_collision([10] * 5, 1, 0)
+
+    def test_double_hashing_table_rehash_and_deletion(self) -> None:
+        """Colliding keys remain reachable through deletion, reuse, and resize."""
+        solver = DoubleHashingCollisionSolver(DivisionHashFunction(add_number=2))
+        table = OpenAddressHashTable(7, collisionsolver=solver)
+        for key in (0, 7, 14, 21):
+            table.insert(key, str(key))
+        table.remove(7)
+        self.assertEqual(table.find(21), '21')
+        self.assertEqual(table.insert(28, '28'), 2)
+        table.rehash(11)
+        for key in (0, 14, 21, 28):
+            self.assertEqual(table.find(key), str(key))
+        self.assertIsNone(table.find(7))
 
     def test_default_hash_functions_are_independent(self) -> None:
         """Changing one default strategy cannot affect another table's lookups."""
@@ -68,12 +132,12 @@ class TestHashing(unittest.TestCase):
         # The sequence is 1 -> 3 -> 0 -> 1, independent of the inserted key.
         keys = [None, 10, None, 20, None, None, None]
         self.assertEqual(solver.solve_collision(keys, 99, 1), 0)
-        self.assertEqual(secondary.calls, [1, 3])
+        self.assertEqual(secondary.calls, [1, 3, 0])
         secondary.calls.clear()
         keys[0] = 99
         keys[3] = DELETED
         self.assertEqual(solver.find(keys, 99, 1), 0)
-        self.assertEqual(secondary.calls, [1, 3])
+        self.assertEqual(secondary.calls, [1, 3, 0])
         self.assertEqual(solver.solve_collision(keys, 100, 1), 3)
         keys[3] = 20
         self.assertIsNone(solver.solve_collision(keys, 100, 1))
@@ -83,7 +147,16 @@ class TestHashing(unittest.TestCase):
         self.assertIsNone(fixed.solve_collision([10, None], 99, 0))
         secondary.calls.clear()
         self.assertEqual(solver.solve_collision([None] * 7, 99, 1), 1)
-        self.assertEqual(secondary.calls, [])
+        self.assertEqual(secondary.calls, [1, 3, 0])
+
+    def test_rehashing_returns_probe_list(self) -> None:
+        """Return complete probe lists, stopping before the first repeated index."""
+        solver = RehashProbingSolver(RecordingHash())
+        self.assertEqual(solver._indices(99, 1, 7), [1, 3, 0])
+        self.assertEqual(solver._indices(99, 0, 0), [])
+        self.assertEqual(solver._indices(99, 0, 1), [0])
+        fixed = RehashProbingSolver(DivisionHashFunction())
+        self.assertEqual(fixed._indices(99, 2, 7), [2])
 
     def test_hash_functions(self) -> None:
         """Hash functions produce the expected values for known inputs."""
@@ -145,6 +218,7 @@ class TestHashing(unittest.TestCase):
             ]
             for solver in (LinearProbingCollisionSolver(), LinearProbingCollisionSolver(2),
                            QuadraticProbingCollisionSolver(),
+                           DoubleHashingCollisionSolver(DivisionHashFunction(add_number=2)),
                            RehashProbingSolver(DivisionHashFunction(add_number=1))):
                 tables.append(OpenAddressHashTable(capacity, solver))
             for table in tables:

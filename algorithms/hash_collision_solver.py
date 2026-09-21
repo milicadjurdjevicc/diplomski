@@ -90,7 +90,7 @@ class _ProbingSolver(HashCollisionSolver):
             capacity (int): Number of slots; zero produces an empty sequence.
 
         Returns:
-            Iterable[int]: Slot indices in probing order, starting with entry.
+            list[int]: Slot indices in probing order, starting with entry.
         """
         pass
 
@@ -113,7 +113,7 @@ class RehashProbingSolver(_ProbingSolver):
         """
         self.hashfuncton = hashfuncton
 
-    def _indices(self, key, entry, capacity):
+    def _indices(self, key, entry, capacity) -> list[int]:
         """
         Generate the probe sequence, starting at the initial index.
 
@@ -122,14 +122,77 @@ class RehashProbingSolver(_ProbingSolver):
             entry (int): Initial slot index when capacity is positive.
             capacity (int): Number of slots; zero produces an empty sequence.
 
-        Yields:
-            int: The next slot, calculated only when the search requests it.
+        Returns:
+            list[int]: Distinct slots to examine in probing order.
         """
+        indices = []
         seen = set()
         while capacity and entry not in seen:
             seen.add(entry)
-            yield entry
+            indices.append(entry)
             entry = self.hashfuncton.hash(entry, capacity)
+        return indices
+
+
+class DoubleHashingCollisionSolver(_ProbingSolver):
+    """
+    Probe with a fixed, key-dependent step supplied by a second hash function.
+
+    The table supplies the initial index from its primary hash function.
+    Subsequent indices are (entry + i * step) modulo capacity, where step is
+    hashfunction.hash(key, capacity). A zero result is replaced with one.
+    The secondary function hashes the original key, not the current index.
+
+    A step coprime to capacity visits every slot. Otherwise, probing stops
+    when it returns to the initial index, even if other slots remain empty.
+    Prime capacities ensure full coverage for every nonzero step.
+
+    Attributes:
+        hashfunction (HashFunction): Secondary hash function determining the step.
+    """
+    def __init__(self, hashfunction: HashFunction):
+        """
+        Initialize the double-hashing strategy.
+
+        Args:
+            hashfunction (HashFunction): Secondary hash function, retained by
+                reference. Its behavior must remain consistent while keys are stored.
+        """
+        self.hashfunction = hashfunction
+
+    def _indices(self, key, entry, capacity) -> list[int]:
+        """
+        Generate distinct probe indices, starting with the primary hash index.
+
+        The secondary hash is calculated once when capacity is greater than one.
+
+        Args:
+            key (int): Original key used to calculate the probe step.
+            entry (int): Initial slot index when capacity is positive.
+            capacity (int): Number of slots; zero produces an empty sequence.
+
+        Returns:
+            list[int]: Distinct slots to examine in probing order.
+
+        Raises:
+            ValueError: If the secondary hash returns an invalid slot index.
+        """
+        if not capacity:
+            return []
+        indices = [entry]
+        if capacity == 1:
+            return indices
+        step = self.hashfunction.hash(key, capacity)
+        if not isinstance(step, int) or not 0 <= step < capacity:
+            raise ValueError('Secondary hash function returned an invalid slot')
+        if step == 0:
+            step = 1
+        index = (entry + step) % capacity
+        while index != entry:
+            indices.append(index)
+            index = (index + step) % capacity
+        return indices
+
 
 
 class LinearProbingCollisionSolver(_ProbingSolver):
