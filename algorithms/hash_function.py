@@ -3,17 +3,7 @@ from math import floor
 
 
 def _validate(key, capacity):
-    """
-    Validate an integer key and positive table capacity.
-
-    Args:
-        key (int): The key to validate.
-        capacity (int): Number of table slots.
-
-    Raises:
-        TypeError: If key is not an integer.
-        ValueError: If capacity is not a positive integer.
-    """
+    """Validate an integer key and a positive integer table capacity."""
     if not isinstance(key, int):
         raise TypeError('Hash keys must be integers')
     if not isinstance(capacity, int) or capacity <= 0:
@@ -41,6 +31,23 @@ class HashFunction(ABC):
             ValueError: If hash_capacity is not a positive integer.
         """
         pass
+
+    def _validate(self, key):
+        """
+        Validate an integer key and positive table capacity.
+
+        Args:
+            key (int): The key to validate.
+            capacity (int): Number of table slots.
+
+        Raises:
+            TypeError: If key is not an integer.
+            ValueError: If capacity is not a positive integer.
+        """
+        if not isinstance(key, int):
+            raise TypeError('Hash keys must be integers')
+        if not isinstance(self.capacity, int) or self.capacity <= 0:
+            raise ValueError('Hash capacity must be a positive integer')
 
 
 class DivisionHashFunction(HashFunction):

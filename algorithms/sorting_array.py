@@ -316,6 +316,10 @@ class QuickSort(Sorting):
 
     Attributes:
         stack (Stack): Pending inclusive ranges to partition.
+        pivot_range (tuple[int, int] | None): Inclusive finalized pivot block
+            from the last iterative partition; None before partitioning.
+        partition_range (tuple[int, int] | None): Inclusive input range of
+            that partition. Singleton outer ranges are also finalized.
     """
 
     def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False   ):
@@ -330,6 +334,8 @@ class QuickSort(Sorting):
         super().__init__(arr, comparator, reverse)
         self.stack = Stack()
         self.stack.push((0, len(arr)-1))
+        self.pivot_range: tuple[int, int] | None = None
+        self.partition_range: tuple[int, int] | None = None
 
     def _median_of_three(self, a, b, c):
         """
@@ -388,6 +394,8 @@ class QuickSort(Sorting):
             else:
                 i += 1
 
+        self.pivot_range = (left, right)
+        self.partition_range = (low, high)
         if left - low <= high - right:
             if right + 1 < high: self.stack.push((right + 1, high))
             if low < left - 1: self.stack.push((low, left - 1))
@@ -406,6 +414,8 @@ class QuickSort(Sorting):
         self.iteration = 0
         self.stack = Stack()
         self.stack.push((0, len(self.arr) - 1))
+        self.pivot_range = None
+        self.partition_range = None
         while not self.stack.is_empty():
             self.step()
         return self.arr

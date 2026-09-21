@@ -1,4 +1,4 @@
-from abc import ABC, abstractmethod
+﻿from abc import ABC, abstractmethod
 from typing import Any
 from algorithms.hash_collision_solver import DELETED, HashCollisionSolver, LinearProbingCollisionSolver
 from algorithms.hash_function import HashFunction, DivisionHashFunction, _validate
@@ -152,7 +152,7 @@ class HashTable(ABC):
         Return a string representation of the stored key-value pairs.
 
         Returns:
-            str: A dictionary-style representation of the current entries.
+            str: Occupied entry indices mapped to their key-value pairs.
         """
         pass
 
@@ -342,10 +342,11 @@ class OpenAddressHashTable(HashTable):
         Return a string representation of the stored key-value pairs.
 
         Returns:
-            str: A dictionary-style representation of the current entries.
+            str: Occupied entry indices mapped to their key-value pairs.
         """
-        return str({key: self.values[i] for i, key in enumerate(self.keys)
-                    if key is not None and key is not DELETED})
+        return '\n'.join(f'{i}: {(key, self.values[i])!r}'
+                         for i, key in enumerate(self.keys)
+                         if key is not None and key is not DELETED) or '{}'
 
     def rehash(self, new_capacity: int) -> None:
         """
@@ -560,15 +561,18 @@ class SeparateChainingHashTable(HashTable):
         Return a string representation of the stored key-value pairs.
 
         Returns:
-            str: A dictionary-style representation of the current entries.
+            str: Occupied entry indices mapped to their key-value pairs.
         """
         entries = {}
-        for keys, values in zip(self.keys, self.values):
+        for i, (keys, values) in enumerate(zip(self.keys, self.values)):
             key_node, value_node = keys.head, values.head
+            pairs = []
             while key_node is not None:
-                entries[key_node.info] = value_node.info
+                pairs.append((key_node.info, value_node.info))
                 key_node, value_node = key_node.next, value_node.next
-        return str(entries)
+            if pairs:
+                entries[i] = pairs
+        return '\n'.join(f'{i}: {pairs!r}' for i, pairs in entries.items()) or '{}'
 
     def rehash(self, new_capacity: int) -> None:
         """
@@ -756,10 +760,11 @@ class MergedChainingHashTable(HashTable):
         Return a string representation of the stored key-value pairs.
 
         Returns:
-            str: A dictionary-style representation of the current entries.
+            str: Occupied entry indices mapped to their key-value pairs.
         """
-        return str({item[0]: self.values[i][0] for i, item in enumerate(self.keys)
-                    if item[0] is not None})
+        return '\n'.join(f'{i}: {(item[0], self.values[i][0])!r}'
+                         for i, item in enumerate(self.keys)
+                         if item[0] is not None) or '{}'
 
     def _initiate_keys_values(self, size: int) -> None:
         """
