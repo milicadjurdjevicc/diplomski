@@ -704,46 +704,13 @@ class HeapSort(Sorting):
         self._adjust(0, i)
         self.iteration += 1
 
-class IntegerSorting(Sorting):
+class RadixSort(Sorting):
     """
-    A base class validating integer input for radix and counting sort.
+    An LSD radix sort of nonnegative integers or strings.
 
-    These algorithms use numeric order and reverse, ignoring the comparator
-    argument.
-    """
-
-    def __init__(self, arr: list[Any], comparator: Comparator = DefaultComparator(), reverse: bool = False):
-        """
-        Store the sorting settings and validate every input value.
-
-        Args:
-            arr (list[Any]): The list to sort in place; retained by reference.
-            comparator (Comparator): Accepted for interface compatibility; numeric sorting ignores it.
-            reverse (bool): Whether to reverse the ordering. Defaults to False.
-
-        Raises:
-            TypeError: If any input value is not an integer.
-        """
-        super().__init__(arr, comparator, reverse)
-        self._validate_integers()
-
-    def _validate_integers(self):
-        """
-        Validate every value in the input list.
-
-        Raises:
-            TypeError: If any input value is not an integer.
-        """
-
-        if any(not isinstance(value, int) for value in self.arr):
-            raise TypeError('Counting and radix sorts require integers')
-
-class RadixSort(IntegerSorting):
-    """
-    An LSD radix sort of nonnegative integers using decimal digit buckets.
-
-    Each step processes one digit, starting with the units digit. The reverse
-    flag selects descending numeric order; the comparator argument is ignored.
+    Each step processes one digit or character, starting from the right.
+    Strings use Unicode lexicographic order. The reverse flag selects descending
+    order; the comparator argument is ignored.
 
     Attributes:
         place (int): Decimal place processed by the next step; initially one.
@@ -751,7 +718,7 @@ class RadixSort(IntegerSorting):
 
     def __init__(self, arr: list[Any],  comparator: Comparator = DefaultComparator(), reverse: bool = False):
         """
-        Validate nonnegative integer input and initialize the digit place.
+        Validate integer or string input and initialize the digit place.
 
         Args:
             arr (list[Any]): The list to sort in place; retained by reference.
@@ -759,17 +726,20 @@ class RadixSort(IntegerSorting):
             reverse (bool): Whether to reverse the ordering. Defaults to False.
 
         Raises:
-            TypeError: If any input value is not an integer.
+            TypeError: If values are not all integers or all strings.
             ValueError: If any input value is negative.
         """
         super().__init__(arr, comparator, reverse)
-        if any(value < 0 for value in arr):
+        if not (all(isinstance(value, int) for value in arr)
+                or all(isinstance(value, str) for value in arr)):
+            raise TypeError('Radix sort requires all integers or all strings')
+        if any(isinstance(value, int) and value < 0 for value in arr):
             raise ValueError('Radix sort requires nonnegative integers')
         self.place = 1
 
     def sort(self):
         """
-        Process every decimal place and return the original list.
+        Process every decimal place or character and return the original list.
 
         Returns:
             list[Any]: The same list with the requested range sorted in place.
@@ -778,6 +748,10 @@ class RadixSort(IntegerSorting):
         self.place = 1
         if not self.arr:
             return self.arr
+        if isinstance(self.arr[0], str):
+            for _ in range(max(map(len, self.arr))):
+                self.step()
+            return self.arr
         maximum = max(self.arr)
         while maximum // self.place:
             self.step()
@@ -785,12 +759,26 @@ class RadixSort(IntegerSorting):
 
     def step(self):
         """
-        Distribute by the current digit and advance place by a factor of ten.
+        Distribute by the current digit or character and advance progress.
 
         Returns:
             None: The sorting state and list are updated in place.
         """
-        if not self.arr or max(self.arr) < self.place:
+        if not self.arr:
+            return
+        if isinstance(self.arr[0], str):
+            index = max(map(len, self.arr)) - 1 - self.iteration
+            if index < 0:
+                return
+            buckets = {}
+            for value in self.arr:
+                character = ord(value[index]) if index < len(value) else -1
+                buckets.setdefault(character, []).append(value)
+            self.arr[:] = [value for character in sorted(buckets, reverse=self.reverse)
+                           for value in buckets[character]]
+            self.iteration += 1
+            return
+        if max(self.arr) < self.place:
             return
         buckets = [[] for _ in range(10)]
         for value in self.arr:
@@ -806,7 +794,7 @@ class RadixSort(IntegerSorting):
         self.place *= 10
         self.iteration += 1
 
-class CountSort(IntegerSorting):
+class CountSort(Sorting):
     """
     A counting sort for integers, including negative values.
 
@@ -828,6 +816,8 @@ class CountSort(IntegerSorting):
             TypeError: If any input value is not an integer.
         """
         super().__init__(arr, comparator, reverse)
+        if any(not isinstance(value, int) for value in self.arr):
+            raise TypeError('Counting sort requires integers')
 
     def sort(self):
         """

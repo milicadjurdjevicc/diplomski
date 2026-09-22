@@ -55,7 +55,7 @@ class TestSorting(unittest.TestCase):
         class IncompleteSort(arrays.Sorting):
             pass
 
-        for cls in (arrays.Sorting, arrays.IntegerSorting, IncompleteSort):
+        for cls in (arrays.Sorting, IncompleteSort):
             with self.subTest(sort=cls.__name__):
                 with self.assertRaises(TypeError):
                     cls([2, 1])
@@ -131,6 +131,29 @@ class TestSorting(unittest.TestCase):
                 data = source.copy()
                 self.assertIs(arrays.RadixSort(data, reverse=reverse).sort(), data)
                 self.assertEqual(data, sorted(source, reverse=reverse))
+
+    def test_radix_strings(self) -> None:
+        """Strings support prefixes, Unicode, reverse order, steps, and restarts."""
+        for reverse in (False, True):
+            data = []
+            sorter = arrays.RadixSort(data, reverse=reverse)
+            for source in (['banana', 'app', '', 'apple', 'app', 'a', '\0', 'č', '😀'],
+                           ['', ''], ['z', 'aa'], []):
+                with self.subTest(reverse=reverse, source=source):
+                    data[:] = source
+                    self.assertIs(sorter.sort(), data)
+                    self.assertEqual(data, sorted(source, reverse=reverse))
+                    stepped = arrays.RadixSort(source.copy(), reverse=reverse)
+                    for _ in range(max(map(len, source), default=0) + 2):
+                        stepped.step()
+                    self.assertEqual(stepped.arr, data)
+                    self.assertEqual(stepped.iteration, sorter.iteration)
+
+    def test_radix_rejects_mixed_types(self) -> None:
+        """Integer and string values cannot be mixed in one input."""
+        for source in ([1, 'a'], ['a', 1]):
+            with self.assertRaises(TypeError):
+                arrays.RadixSort(source)
 
     def test_radix_rejects_negative_integers(self) -> None:
         """Negative values raise without changing the input."""

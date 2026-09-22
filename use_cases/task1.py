@@ -100,7 +100,3 @@ class TwoChoiceHashTable(OpenAddressHashTable):
             if index is not None:
                 return index
         return None
-
-    def search(self, key: int) -> int | None:
-        """Return the key's index, or None if it is absent."""
-        return self._find_entry(key)

@@ -33,8 +33,8 @@ class Task1Tests(unittest.TestCase):
         self.assertIs(table.keys, storage)
         self.assertIs(table.keys[0], table.DELETED)
         self.assertIs(table.keys[3], table.DELETED)
-        self.assertEqual(table.search(30), 1)
-        self.assertEqual(table.search(40), 4)
+        self.assertEqual(table._find_entry(30), 1)
+        self.assertEqual(table._find_entry(40), 4)
         self.assertEqual(table.find(40), '40')
         for key in (30, 40):
             with self.assertRaises(KeyError):
@@ -94,13 +94,13 @@ class Task1Tests(unittest.TestCase):
         for key, index in ((10, 0), (20, 3), (30, 1), (40, 4)):
             self.assertEqual(table.insert(key, str(key)), index)
         for key, index in ((10, 0), (20, 3), (30, 1), (40, 4)):
-            self.assertEqual(table.search(key), index)
+            self.assertEqual(table._find_entry(key), index)
             self.assertEqual(table.find(key), str(key))
         with self.assertRaises(KeyError):
             table.insert(20, 'duplicate')
         self.assertEqual(table.size, 4)
         self.assertEqual(table.find(20), '20')
-        self.assertIsNone(table.search(99))
+        self.assertIsNone(table._find_entry(99))
 
     def test_full_tables_and_negative_keys(self):
         rng = random.Random(42)
@@ -111,7 +111,7 @@ class Task1Tests(unittest.TestCase):
                 table.insert(key, str(key))
                 for stored in keys[:table.size]:
                     self.assertEqual(table.find(stored), str(stored))
-            self.assertIsNone(table.search(2000))
+            self.assertIsNone(table._find_entry(2000))
             with self.assertRaises(OverflowError):
                 table.insert(2000)
             with self.assertRaises(KeyError):
@@ -133,8 +133,8 @@ class Task1Tests(unittest.TestCase):
         self.assertEqual(table.insert(20), 1)
         # The existing double-hashing solver replaces a zero step with one.
         self.assertEqual(table.insert(30), 2)
-        self.assertEqual(table.search(30), 2)
-        self.assertEqual(table.search(20), 1)
+        self.assertEqual(table._find_entry(30), 2)
+        self.assertEqual(table._find_entry(20), 1)
 
     def test_hashes_and_validation(self):
         self.assertEqual(DivisionHashFunction(add_number=1, mul_number=3).hash(-2, 7), 2)
@@ -147,11 +147,10 @@ class Task1Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 TwoChoiceHashTable(capacity)
         table = TwoChoiceHashTable(5)
-        for operation in (table.insert, table.search):
+        for operation in (table.insert, table.find):
             with self.assertRaises(TypeError):
                 operation('key')
 
 
 if __name__ == '__main__':
     unittest.main()
-
