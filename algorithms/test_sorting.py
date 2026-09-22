@@ -138,7 +138,8 @@ class TestSorting(unittest.TestCase):
             data = []
             sorter = arrays.RadixSort(data, reverse=reverse)
             for source in (['banana', 'app', '', 'apple', 'app', 'a', '\0', 'č', '😀'],
-                           ['', ''], ['z', 'aa'], []):
+                           ['', ''], ['z', 'aa'],
+                           [chr(code) for code in (0x10ffff, 0xffff, 0x10000, 255, 256, 0)], []):
                 with self.subTest(reverse=reverse, source=source):
                     data[:] = source
                     self.assertIs(sorter.sort(), data)

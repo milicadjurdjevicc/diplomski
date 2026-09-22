@@ -56,7 +56,6 @@ class Sorting(ABC):
         Returns:
             None: The sorting state and list are updated in place.
         """
-        raise NotImplementedError
 
 class InsertionSort(Sorting):
     """
@@ -680,6 +679,8 @@ class HeapSort(Sorting):
             list[Any]: The same list with the requested range sorted in place.
         """
         self.iteration = 0
+        for index in range(len(self.arr) // 2 - 1, -1, -1):
+            self._adjust(index, len(self.arr))
         for i in range(len(self.arr) - 1, 0, -1):
             self.step()
         return self.arr
@@ -696,9 +697,6 @@ class HeapSort(Sorting):
         """
         if self.iteration >= len(self.arr) - 1:
             return
-        if self.iteration == 0:
-            for index in range(len(self.arr) // 2 - 1, -1, -1):
-                self._adjust(index, len(self.arr))
         i = len(self.arr)-1 - self.iteration
         self.arr[0], self.arr[i] = self.arr[i], self.arr[0]
         self._adjust(0, i)
@@ -709,6 +707,8 @@ class RadixSort(Sorting):
     An LSD radix sort of nonnegative integers or strings.
 
     Each step processes one digit or character, starting from the right.
+    Each character uses three stable byte passes with 256 buckets to cover
+    Unicode, reserving zero for a missing character in shorter strings.
     Strings use Unicode lexicographic order. The reverse flag selects descending
     order; the comparator argument is ignored.
 
@@ -770,12 +770,14 @@ class RadixSort(Sorting):
             index = max(map(len, self.arr)) - 1 - self.iteration
             if index < 0:
                 return
-            buckets = {}
-            for value in self.arr:
-                character = ord(value[index]) if index < len(value) else -1
-                buckets.setdefault(character, []).append(value)
-            self.arr[:] = [value for character in sorted(buckets, reverse=self.reverse)
-                           for value in buckets[character]]
+            digits = range(255, -1, -1) if self.reverse else range(256)
+            for shift in (0, 8, 16):
+                buckets = [[] for _ in range(256)]
+                for value in self.arr:
+                    character = ord(value[index]) + 1 if index < len(value) else 0
+                    digit = (character >> shift) & 255
+                    buckets[digit].append(value)
+                self.arr[:] = [value for digit in digits for value in buckets[digit]]
             self.iteration += 1
             return
         if max(self.arr) < self.place:
